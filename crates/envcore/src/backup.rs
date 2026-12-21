@@ -362,9 +362,17 @@ impl Default for RetentionPolicy {
     }
 }
 
-/// Returns the ids of backups to delete under `policy`. Pinned backups are never selected.
+/// Returns the ids of backups to delete under `policy`. Pinned backups, manual backups (when configured) and the
+/// newest automatic backup (the recovery point of the last apply) are never selected.
 pub fn select_for_pruning(metas: &[BackupMeta], policy: &RetentionPolicy, now_unix: i64) -> Vec<String> {
-    let protected = |m: &BackupMeta| m.pinned || (policy.keep_manual && m.reason == BackupReason::Manual);
+    let newest_auto = metas
+        .iter()
+        .filter(|m| m.reason == BackupReason::BeforeApply)
+        .max_by(|a, b| a.created_utc.cmp(&b.created_utc).then_with(|| a.id.cmp(&b.id)))
+        .map(|m| m.id.clone());
+    let protected = |m: &BackupMeta| {
+        m.pinned || (policy.keep_manual && m.reason == BackupReason::Manual) || Some(&m.id) == newest_auto.as_ref()
+    };
     let mut sorted: Vec<&BackupMeta> = metas.iter().collect();
     sorted.sort_by(|a, b| a.created_utc.cmp(&b.created_utc)); // oldest first
     let mut remove: Vec<String> = Vec::new();
@@ -621,5 +629,10 @@ mod tests {
             now,
         );
         assert!(r.is_empty());
+        // The newest automatic backup survives even a limit of 1 with protected backups present.
+        let tight = RetentionPolicy { max_count: 1, max_age_days: 0, keep_manual: true };
+        let r = select_for_pruning(&metas, &tight, now);
+        assert!(!r.contains(&"a3".to_string()), "{r:?}");
+        assert!(r.contains(&"a2".to_string()) && r.contains(&"old-auto".to_string()));
     }
 }

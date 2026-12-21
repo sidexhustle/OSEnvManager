@@ -1,0 +1,52 @@
+schema: spec-driven
+githubCopilot:
+  cloudAgent: false
+skillsScope: project
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+context: |
+  Target platform is Windows 11 x64 only (plus WSL distributions running on it). Do not plan for older
+  Windows versions, standalone Linux or macOS; non-Windows builds exist only so tests and CI can run.
+  Tests must never modify the developer's real environment: no writes to HKCU\Environment, to
+  HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment or to real WSL shell files.
+  Use HKCU\Software\OSEnvManagerTests\<unique-id> registry keys and temporary files/directories,
+  and remove them when the test ends.
+  The application must work fully offline: no network connections, telemetry, analytics, update
+  checks or cloud accounts.
+  Never present unimplemented or unverified features as done; record every deviation from
+  docs/product/product-brief.md in docs/known-limitations.md instead of silently dropping it.
+  Specs are the acceptance criteria for GitHub issues: each scenario maps to one checklist item in
+  the capability's issue; keep spec scenarios and issue checklists in sync.
+  All priorities (P0, P1, P2) are in v1.0.0 scope; priority only sets development order.
+  Trade-off order: correctness and reliability, security and configuration integrity, low memory
+  and CPU, native Windows 11 experience, small distribution size, maintainability, ease of
+  AI-assisted development, extensibility.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
