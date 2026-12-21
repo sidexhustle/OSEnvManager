@@ -1,0 +1,12 @@
+/target/
+/dist/
+/out/
+*.log
+*.pdb
+.vs/
+.idea/
+.vscode/
+*.swp
+/scripts/out/
+/data/
+OSEnvManager.portable

@@ -1,0 +1,20 @@
+[package]
+name = "osenvmanager"
+description = "OS Environment Manager — manage Windows and WSL environment variables"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "OSEnvManager"
+path = "src/main.rs"
+
+[dependencies]
+envcore.workspace = true
+envsys.workspace = true
+softrender.workspace = true
+egui.workspace = true
