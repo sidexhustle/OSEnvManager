@@ -16,7 +16,11 @@ pub struct PathList {
 
 impl PathList {
     pub fn new(flavor: Flavor) -> Self {
-        Self { flavor, entries: Vec::new(), trailing_separator: false }
+        Self {
+            flavor,
+            entries: Vec::new(),
+            trailing_separator: false,
+        }
     }
 
     pub fn parse(raw: &str, flavor: Flavor) -> Self {
@@ -43,7 +47,11 @@ impl PathList {
             parts.pop();
             trailing_separator = true;
         }
-        Self { flavor, entries: parts, trailing_separator }
+        Self {
+            flavor,
+            entries: parts,
+            trailing_separator,
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -150,9 +158,17 @@ pub fn analyze(
     for (index, raw) in list.entries.iter().enumerate() {
         let self_reference = is_self_reference(list.flavor, raw, var_name);
         let empty = raw.trim().is_empty();
-        let (expanded, unresolved) = if self_reference { (raw.clone(), Vec::new()) } else { expand(raw) };
+        let (expanded, unresolved) = if self_reference {
+            (raw.clone(), Vec::new())
+        } else {
+            expand(raw)
+        };
         let normalized = normalize_path(list.flavor, &expanded);
-        let exists = if empty || self_reference { None } else { exists(&unquote_entry(&expanded)) };
+        let exists = if empty || self_reference {
+            None
+        } else {
+            exists(&unquote_entry(&expanded))
+        };
         let duplicate_of = if empty || self_reference {
             None
         } else {
@@ -267,12 +283,20 @@ pub mod ops {
 
     /// Indices that are exact duplicates (by normalised form) of an earlier entry.
     pub fn duplicate_indices(analysis: &[EntryAnalysis]) -> BTreeSet<usize> {
-        analysis.iter().filter(|a| a.duplicate_of.is_some()).map(|a| a.index).collect()
+        analysis
+            .iter()
+            .filter(|a| a.duplicate_of.is_some())
+            .map(|a| a.index)
+            .collect()
     }
 
     /// Indices of entries whose directory is known to be missing, plus empty entries.
     pub fn missing_or_empty_indices(analysis: &[EntryAnalysis]) -> BTreeSet<usize> {
-        analysis.iter().filter(|a| a.is_missing() || a.empty).map(|a| a.index).collect()
+        analysis
+            .iter()
+            .filter(|a| a.is_missing() || a.empty)
+            .map(|a| a.index)
+            .collect()
     }
 }
 
@@ -298,10 +322,18 @@ mod tests {
             r#""C:\Program Files;odd";C:\y"#,
             r" C:\padded ;C:\b",
         ] {
-            assert_eq!(PathList::parse(raw, Flavor::Windows).to_string(), raw, "windows {raw:?}");
+            assert_eq!(
+                PathList::parse(raw, Flavor::Windows).to_string(),
+                raw,
+                "windows {raw:?}"
+            );
         }
         for raw in ["", ":", "/usr/bin:/bin", "$HOME/bin:$PATH", "/a::/b:"] {
-            assert_eq!(PathList::parse(raw, Flavor::Posix).to_string(), raw, "posix {raw:?}");
+            assert_eq!(
+                PathList::parse(raw, Flavor::Posix).to_string(),
+                raw,
+                "posix {raw:?}"
+            );
         }
     }
 
@@ -314,7 +346,10 @@ mod tests {
     #[test]
     fn normalization() {
         assert_eq!(normalize_path(Flavor::Windows, r"c:\Tools\\"), r"C:\TOOLS");
-        assert_eq!(normalize_path(Flavor::Windows, r#""C:\Program Files\X\""#), r"C:\PROGRAM FILES\X");
+        assert_eq!(
+            normalize_path(Flavor::Windows, r#""C:\Program Files\X\""#),
+            r"C:\PROGRAM FILES\X"
+        );
         assert_eq!(normalize_path(Flavor::Windows, "C:/a/b/"), r"C:\A\B");
         assert_eq!(normalize_path(Flavor::Windows, r"C:\"), r"C:\");
         assert_eq!(normalize_path(Flavor::Windows, "C:"), r"C:\");
@@ -324,7 +359,10 @@ mod tests {
 
     #[test]
     fn analysis_flags() {
-        let list = PathList::parse(r"%JAVA_HOME%\bin;;C:\jdk\bin\;%NOPE%\x;C:\gone; C:\pad", Flavor::Windows);
+        let list = PathList::parse(
+            r"%JAVA_HOME%\bin;;C:\jdk\bin\;%NOPE%\x;C:\gone; C:\pad",
+            Flavor::Windows,
+        );
         let a = analyze(
             &list,
             "Path",

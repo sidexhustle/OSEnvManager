@@ -22,21 +22,59 @@ const POSIX_DESKTOP: &str = "Session/desktop integration value provided at runti
 
 fn windows_generated(upper: &str) -> Option<&'static str> {
     let r = match upper {
-        "NUMBER_OF_PROCESSORS" | "PROCESSOR_ARCHITECTURE" | "PROCESSOR_IDENTIFIER" | "PROCESSOR_LEVEL"
-        | "PROCESSOR_REVISION" | "OS" | "PROCESSOR_ARCHITEW6432" => WIN_HARDWARE,
-        "SESSIONNAME" | "LOGONSERVER" | "COMPUTERNAME" | "USERNAME" | "USERDOMAIN"
-        | "USERDOMAIN_ROAMINGPROFILE" | "CLIENTNAME" | "HOMEDRIVE" | "HOMEPATH" | "HOMESHARE" | "USERDNSDOMAIN" => {
-            WIN_SESSION
-        }
-        "USERPROFILE" | "APPDATA" | "LOCALAPPDATA" | "ALLUSERSPROFILE" | "PUBLIC" | "PROGRAMDATA" | "PROGRAMFILES"
-        | "PROGRAMFILES(X86)" | "PROGRAMW6432" | "COMMONPROGRAMFILES" | "COMMONPROGRAMFILES(X86)"
-        | "COMMONPROGRAMW6432" | "SYSTEMDRIVE" | "SYSTEMROOT" | "WINDIR" => WIN_FOLDERS,
+        "NUMBER_OF_PROCESSORS"
+        | "PROCESSOR_ARCHITECTURE"
+        | "PROCESSOR_IDENTIFIER"
+        | "PROCESSOR_LEVEL"
+        | "PROCESSOR_REVISION"
+        | "OS"
+        | "PROCESSOR_ARCHITEW6432" => WIN_HARDWARE,
+        "SESSIONNAME"
+        | "LOGONSERVER"
+        | "COMPUTERNAME"
+        | "USERNAME"
+        | "USERDOMAIN"
+        | "USERDOMAIN_ROAMINGPROFILE"
+        | "CLIENTNAME"
+        | "HOMEDRIVE"
+        | "HOMEPATH"
+        | "HOMESHARE"
+        | "USERDNSDOMAIN" => WIN_SESSION,
+        "USERPROFILE"
+        | "APPDATA"
+        | "LOCALAPPDATA"
+        | "ALLUSERSPROFILE"
+        | "PUBLIC"
+        | "PROGRAMDATA"
+        | "PROGRAMFILES"
+        | "PROGRAMFILES(X86)"
+        | "PROGRAMW6432"
+        | "COMMONPROGRAMFILES"
+        | "COMMONPROGRAMFILES(X86)"
+        | "COMMONPROGRAMW6432"
+        | "SYSTEMDRIVE"
+        | "SYSTEMROOT"
+        | "WINDIR" => WIN_FOLDERS,
         "COMSPEC" | "DRIVERDATA" | "ZES_ENABLE_SYSMAN" => WIN_DEFAULT,
-        "ONEDRIVE" | "ONEDRIVECONSUMER" | "ONEDRIVECOMMERCIAL" | "PROMPT" | "FPS_BROWSER_APP_PROFILE_STRING"
-        | "FPS_BROWSER_USER_PROFILE_STRING" | "WT_SESSION" | "WT_PROFILE_ID" | "TERM_PROGRAM"
-        | "TERM_PROGRAM_VERSION" | "COLORTERM" | "CHROME_CRASHPAD_PIPE_NAME" | "ORIGINAL_XDG_CURRENT_DESKTOP"
-        | "SESSION_MANAGER" | "__COMPAT_LAYER" | "__PSLOCKDOWNPOLICY" | "PSEXECUTIONPOLICYPREFERENCE"
-        | "IGCCSVC_DB" | "EFC_PATH" => WIN_APP,
+        "ONEDRIVE"
+        | "ONEDRIVECONSUMER"
+        | "ONEDRIVECOMMERCIAL"
+        | "PROMPT"
+        | "FPS_BROWSER_APP_PROFILE_STRING"
+        | "FPS_BROWSER_USER_PROFILE_STRING"
+        | "WT_SESSION"
+        | "WT_PROFILE_ID"
+        | "TERM_PROGRAM"
+        | "TERM_PROGRAM_VERSION"
+        | "COLORTERM"
+        | "CHROME_CRASHPAD_PIPE_NAME"
+        | "ORIGINAL_XDG_CURRENT_DESKTOP"
+        | "SESSION_MANAGER"
+        | "__COMPAT_LAYER"
+        | "__PSLOCKDOWNPOLICY"
+        | "PSEXECUTIONPOLICYPREFERENCE"
+        | "IGCCSVC_DB"
+        | "EFC_PATH" => WIN_APP,
         _ => {
             if upper.starts_with('=') || upper.starts_with("EFC_") || upper.starts_with("VSCODE_") {
                 WIN_APP
@@ -51,17 +89,32 @@ fn windows_generated(upper: &str) -> Option<&'static str> {
 fn posix_generated(name: &str) -> Option<&'static str> {
     let r = match name {
         "PWD" | "OLDPWD" | "SHLVL" | "_" | "COLUMNS" | "LINES" | "HISTFILE" | "HISTSIZE" | "HISTFILESIZE"
-        | "HOSTNAME" | "PPID" | "BASHOPTS" | "BASH_VERSINFO" | "SHELLOPTS" | "PS1" | "PS2" | "PS4" | "IFS"
-        | "OPTIND" | "MACHTYPE" | "OSTYPE" | "COMP_WORDBREAKS" | "DIRSTACK" | "EUID" | "UID" | "GROUPS"
-        | "BASH" | "BASH_VERSION" | "ZSH_VERSION" | "LS_COLORS" | "LESSOPEN" | "LESSCLOSE" => POSIX_SHELL,
-        "WSL_INTEROP" | "WSL_DISTRO_NAME" | "WSL2_GUI_APPS_ENABLED" | "NAME" | "HOSTTYPE" | "WSLENV" => POSIX_WSL,
-        "HOME" | "USER" | "LOGNAME" | "SHELL" | "MAIL" | "TERM" | "MOTD_SHOWN" | "XDG_RUNTIME_DIR"
-        | "XDG_SESSION_ID" | "XDG_SESSION_TYPE" | "XDG_SESSION_CLASS" | "XDG_DATA_DIRS" | "XDG_CONFIG_DIRS" => {
-            POSIX_LOGIN
+        | "HOSTNAME" | "PPID" | "BASHOPTS" | "BASH_VERSINFO" | "SHELLOPTS" | "PS1" | "PS2" | "PS4"
+        | "IFS" | "OPTIND" | "MACHTYPE" | "OSTYPE" | "COMP_WORDBREAKS" | "DIRSTACK" | "EUID" | "UID"
+        | "GROUPS" | "BASH" | "BASH_VERSION" | "ZSH_VERSION" | "LS_COLORS" | "LESSOPEN" | "LESSCLOSE" => {
+            POSIX_SHELL
         }
-        "DISPLAY" | "WAYLAND_DISPLAY" | "PULSE_SERVER" | "DBUS_SESSION_BUS_ADDRESS" | "SSH_AUTH_SOCK"
-        | "SSH_AGENT_PID" | "SSH_CLIENT" | "SSH_CONNECTION" | "SSH_TTY" | "TERM_PROGRAM" | "TERM_PROGRAM_VERSION"
-        | "COLORTERM" | "WT_SESSION" | "WT_PROFILE_ID" | "VTE_VERSION" => POSIX_DESKTOP,
+        "WSL_INTEROP" | "WSL_DISTRO_NAME" | "WSL2_GUI_APPS_ENABLED" | "NAME" | "HOSTTYPE" | "WSLENV" => {
+            POSIX_WSL
+        }
+        "HOME" | "USER" | "LOGNAME" | "SHELL" | "MAIL" | "TERM" | "MOTD_SHOWN" | "XDG_RUNTIME_DIR"
+        | "XDG_SESSION_ID" | "XDG_SESSION_TYPE" | "XDG_SESSION_CLASS" | "XDG_DATA_DIRS"
+        | "XDG_CONFIG_DIRS" => POSIX_LOGIN,
+        "DISPLAY"
+        | "WAYLAND_DISPLAY"
+        | "PULSE_SERVER"
+        | "DBUS_SESSION_BUS_ADDRESS"
+        | "SSH_AUTH_SOCK"
+        | "SSH_AGENT_PID"
+        | "SSH_CLIENT"
+        | "SSH_CONNECTION"
+        | "SSH_TTY"
+        | "TERM_PROGRAM"
+        | "TERM_PROGRAM_VERSION"
+        | "COLORTERM"
+        | "WT_SESSION"
+        | "WT_PROFILE_ID"
+        | "VTE_VERSION" => POSIX_DESKTOP,
         _ => {
             if name.starts_with("VSCODE_") || name.starts_with("XDG_SESSION_") {
                 POSIX_DESKTOP
@@ -205,13 +258,17 @@ impl FilterPreset {
 
     pub fn description(self) -> &'static str {
         match self {
-            FilterPreset::Configurable => "Persistent variables you can edit, without generated or hidden ones",
+            FilterPreset::Configurable => {
+                "Persistent variables you can edit, without generated or hidden ones"
+            }
             FilterPreset::All => "Every variable, including generated, runtime-only and hidden ones",
             FilterPreset::User => "Variables defined for your user account",
             FilterPreset::System => "Variables defined for all users (machine / system files)",
             FilterPreset::RuntimeOnly => "Values that exist only at runtime and are not stored anywhere",
             FilterPreset::ReadOnly => "Variables that cannot be edited here, with the reason",
-            FilterPreset::Conflicts => "Variables defined more than once where one definition overrides another",
+            FilterPreset::Conflicts => {
+                "Variables defined more than once where one definition overrides another"
+            }
             FilterPreset::Hidden => "Variables hidden automatically or by you",
         }
     }
@@ -271,7 +328,10 @@ pub fn classify(flavor: Flavor, f: &RowFacts<'_>) -> Classification {
     c.set(Categories::CONFLICT, f.conflict);
     c.set(Categories::OVERRIDDEN, f.overridden);
     c.set(Categories::SENSITIVE, f.sensitive);
-    c.set(Categories::CONFIGURABLE, f.persistent && f.editable && !generated_auto);
+    c.set(
+        Categories::CONFIGURABLE,
+        f.persistent && f.editable && !generated_auto,
+    );
 
     let hidden_reason = if f.manually_hidden {
         Some("Hidden by you. Use \"Unhide\" to show it in the default view again.".to_string())
@@ -280,12 +340,18 @@ pub fn classify(flavor: Flavor, f: &RowFacts<'_>) -> Classification {
     } else if generated_auto {
         gen_info.map(|g| format!("Hidden automatically: {}", g.reason))
     } else if !f.persistent && !well_known {
-        Some("Hidden automatically: exists only at runtime and is not stored in any configuration.".to_string())
+        Some(
+            "Hidden automatically: exists only at runtime and is not stored in any configuration."
+                .to_string(),
+        )
     } else {
         None
     };
     c.set(Categories::HIDDEN, hidden_reason.is_some());
-    Classification { categories: c, hidden_reason }
+    Classification {
+        categories: c,
+        hidden_reason,
+    }
 }
 
 #[cfg(test)]
@@ -293,7 +359,12 @@ mod tests {
     use super::*;
 
     fn facts(name: &str) -> RowFacts<'_> {
-        RowFacts { name, persistent: true, editable: true, ..Default::default() }
+        RowFacts {
+            name,
+            persistent: true,
+            editable: true,
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -308,13 +379,25 @@ mod tests {
             "USERNAME",
             "USERDOMAIN",
         ] {
-            let c = classify(Flavor::Windows, &RowFacts { system_defined: true, ..facts(n) });
+            let c = classify(
+                Flavor::Windows,
+                &RowFacts {
+                    system_defined: true,
+                    ..facts(n)
+                },
+            );
             assert!(c.categories.has(Categories::HIDDEN), "{n}");
             assert!(!FilterPreset::Configurable.matches(c.categories), "{n}");
             assert!(FilterPreset::All.matches(c.categories));
         }
         for n in ["PWD", "OLDPWD", "SHLVL", "TERM", "WSL_INTEROP", "WSL_DISTRO_NAME"] {
-            let c = classify(Flavor::Posix, &RowFacts { name: n, ..Default::default() });
+            let c = classify(
+                Flavor::Posix,
+                &RowFacts {
+                    name: n,
+                    ..Default::default()
+                },
+            );
             assert!(c.categories.has(Categories::HIDDEN), "{n}");
             assert!(FilterPreset::RuntimeOnly.matches(c.categories), "{n}");
         }
@@ -339,7 +422,13 @@ mod tests {
             "PATH",
             "MY_CUSTOM_VAR",
         ] {
-            let c = classify(Flavor::Windows, &RowFacts { user_defined: true, ..facts(n) });
+            let c = classify(
+                Flavor::Windows,
+                &RowFacts {
+                    user_defined: true,
+                    ..facts(n)
+                },
+            );
             assert!(FilterPreset::Configurable.matches(c.categories), "{n}");
             assert!(c.hidden_reason.is_none());
         }
@@ -348,25 +437,58 @@ mod tests {
     #[test]
     fn user_defined_generated_name_is_not_hidden() {
         // A user who deliberately sets TERM in their profile wants to see it.
-        let c = classify(Flavor::Posix, &RowFacts { user_defined: true, ..facts("TERM") });
+        let c = classify(
+            Flavor::Posix,
+            &RowFacts {
+                user_defined: true,
+                ..facts("TERM")
+            },
+        );
         assert!(!c.categories.has(Categories::HIDDEN));
         assert!(FilterPreset::User.matches(c.categories));
     }
 
     #[test]
     fn manual_hide_and_show() {
-        let c = classify(Flavor::Windows, &RowFacts { user_defined: true, manually_hidden: true, ..facts("X") });
+        let c = classify(
+            Flavor::Windows,
+            &RowFacts {
+                user_defined: true,
+                manually_hidden: true,
+                ..facts("X")
+            },
+        );
         assert!(FilterPreset::Hidden.matches(c.categories));
         assert!(c.hidden_reason.unwrap().contains("Hidden by you"));
-        let c = classify(Flavor::Windows, &RowFacts { system_defined: true, manually_shown: true, ..facts("OS") });
+        let c = classify(
+            Flavor::Windows,
+            &RowFacts {
+                system_defined: true,
+                manually_shown: true,
+                ..facts("OS")
+            },
+        );
         assert!(!c.categories.has(Categories::HIDDEN));
     }
 
     #[test]
     fn read_only_and_conflicts() {
-        let c = classify(Flavor::Windows, &RowFacts { name: "SESSIONNAME", ..Default::default() });
+        let c = classify(
+            Flavor::Windows,
+            &RowFacts {
+                name: "SESSIONNAME",
+                ..Default::default()
+            },
+        );
         assert!(FilterPreset::ReadOnly.matches(c.categories));
-        let c = classify(Flavor::Windows, &RowFacts { conflict: true, user_defined: true, ..facts("TEMP") });
+        let c = classify(
+            Flavor::Windows,
+            &RowFacts {
+                conflict: true,
+                user_defined: true,
+                ..facts("TEMP")
+            },
+        );
         assert!(FilterPreset::Conflicts.matches(c.categories));
     }
 }

@@ -7,10 +7,14 @@ use envcore::envmap::{EnvMap, Flavor};
 use envcore::model::WindowsState;
 use envcore::winenv::{RegKind, RegValue};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-use windows_sys::Win32::Security::{GetTokenInformation, TOKEN_DUPLICATE, TOKEN_ELEVATION, TOKEN_IMPERSONATE, TOKEN_QUERY, TokenElevation};
+use windows_sys::Win32::Security::{
+    GetTokenInformation, TOKEN_DUPLICATE, TOKEN_ELEVATION, TOKEN_IMPERSONATE, TOKEN_QUERY, TokenElevation,
+};
 use windows_sys::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_BROADCAST, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_SETTINGCHANGE};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    HWND_BROADCAST, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_SETTINGCHANGE,
+};
 
 pub const USER_ENV_PATH: &str = "Environment";
 pub const SYSTEM_ENV_PATH: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
@@ -73,7 +77,10 @@ impl RegistryStore {
         match RegKey::open(*hive, path, true)? {
             Some(k) => Ok(k),
             None if scope == WinScope::User || !self.keys.real => RegKey::create(*hive, path),
-            None => Err(SysError::new("Opening the system environment key", "The key does not exist.")),
+            None => Err(SysError::new(
+                "Opening the system environment key",
+                "The key does not exist.",
+            )),
         }
     }
 }
@@ -109,7 +116,9 @@ impl WinEnvStore for RegistryStore {
 /// Reads `HKCU\Volatile Environment` including its per-session subkeys.
 pub fn read_volatile(keys: &EnvKeys) -> SysResult<Vec<RegValue>> {
     let (hive, path) = &keys.volatile;
-    let Some(key) = RegKey::open(*hive, path, false)? else { return Ok(Vec::new()) };
+    let Some(key) = RegKey::open(*hive, path, false)? else {
+        return Ok(Vec::new());
+    };
     let mut values = key.env_values()?;
     for sub in key.subkeys()? {
         if let Some(sk) = RegKey::open(*hive, &format!(r"{path}\{sub}"), false)? {
@@ -178,8 +187,16 @@ pub fn fresh_environment() -> SysResult<EnvMap> {
     let mut token: HANDLE = std::ptr::null_mut();
     // SAFETY: standard token query; block destroyed and handle closed below.
     unsafe {
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_IMPERSONATE, &mut token) == 0 {
-            return Err(SysError::with_code("Opening the process token", std::io::Error::last_os_error().raw_os_error().unwrap_or(0) as u32));
+        if OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_IMPERSONATE,
+            &mut token,
+        ) == 0
+        {
+            return Err(SysError::with_code(
+                "Opening the process token",
+                std::io::Error::last_os_error().raw_os_error().unwrap_or(0) as u32,
+            ));
         }
         let mut block: *mut core::ffi::c_void = std::ptr::null_mut();
         let ok = CreateEnvironmentBlock(&mut block, token, 0);
@@ -218,7 +235,14 @@ pub fn load_state(keys: &EnvKeys) -> SysResult<WindowsState> {
         let base = envcore::winenv::derive_base(&process_environment(), &system, &volatile, &user);
         envcore::winenv::simulate_fresh_env(&base, &system, &volatile, &user)
     };
-    Ok(WindowsState { user, system, volatile, fresh, process: process_environment(), elevated: is_elevated() })
+    Ok(WindowsState {
+        user,
+        system,
+        volatile,
+        fresh,
+        process: process_environment(),
+        elevated: is_elevated(),
+    })
 }
 
 /// Notifies running applications (Explorer in particular) that the environment changed, so that programs
@@ -228,7 +252,15 @@ pub fn broadcast_environment_change() -> SysResult<()> {
     let mut result = 0usize;
     // SAFETY: lParam points to a NUL-terminated string that outlives the call.
     let rc = unsafe {
-        SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, param.as_ptr() as isize, SMTO_ABORTIFHUNG, 5000, &mut result)
+        SendMessageTimeoutW(
+            HWND_BROADCAST,
+            WM_SETTINGCHANGE,
+            0,
+            param.as_ptr() as isize,
+            SMTO_ABORTIFHUNG,
+            5000,
+            &mut result,
+        )
     };
     if rc == 0 {
         return Err(SysError::with_code(

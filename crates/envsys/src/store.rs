@@ -87,7 +87,10 @@ impl WinEnvStore for MemoryStore {
 
     fn delete(&self, scope: WinScope, name: &str) -> SysResult<()> {
         self.check_fail(scope, name)?;
-        self.list(scope).lock().unwrap().retain(|v| !v.name.eq_ignore_ascii_case(name));
+        self.list(scope)
+            .lock()
+            .unwrap()
+            .retain(|v| !v.name.eq_ignore_ascii_case(name));
         Ok(())
     }
 

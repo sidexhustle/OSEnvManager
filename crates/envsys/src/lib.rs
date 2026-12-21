@@ -2,6 +2,8 @@
 //! `wsl.exe`. Platform-independent pieces (traits, parsing of WSL output) compile everywhere so that the
 //! application and its tests build on Linux CI as well.
 
+pub mod apply;
+pub mod storage;
 pub mod store;
 pub mod util;
 #[cfg(windows)]

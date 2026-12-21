@@ -54,7 +54,10 @@ pub struct EnvMap {
 
 impl EnvMap {
     pub fn new(flavor: Flavor) -> Self {
-        Self { flavor, entries: BTreeMap::new() }
+        Self {
+            flavor,
+            entries: BTreeMap::new(),
+        }
     }
 
     pub fn from_pairs<I, K, V>(flavor: Flavor, pairs: I) -> Self

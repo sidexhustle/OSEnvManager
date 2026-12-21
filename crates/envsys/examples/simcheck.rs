@@ -10,9 +10,19 @@ fn main() {
         let base = derive_base(&fresh, &state.system, &state.volatile, &state.user);
         let sim = simulate_fresh_env(&base, &state.system, &state.volatile, &state.user);
         for name in simulation_mismatches(&sim, &fresh) {
-            if envcore::sensitive::is_sensitive_name(&name) { continue; }
-            println!("== {name}\n  fresh: {:?}\n  sim:   {:?}", fresh.get(&name), sim.get(&name));
-            for (scope, list) in [("system", &state.system), ("volatile", &state.volatile), ("user", &state.user)] {
+            if envcore::sensitive::is_sensitive_name(&name) {
+                continue;
+            }
+            println!(
+                "== {name}\n  fresh: {:?}\n  sim:   {:?}",
+                fresh.get(&name),
+                sim.get(&name)
+            );
+            for (scope, list) in [
+                ("system", &state.system),
+                ("volatile", &state.volatile),
+                ("user", &state.user),
+            ] {
                 for v in list.iter().filter(|v| v.name.eq_ignore_ascii_case(&name)) {
                     println!("  {scope}: {:?} {:?}", v.kind, v.value);
                 }

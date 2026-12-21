@@ -2,7 +2,9 @@
 
 use crate::util::{SysError, SysResult, from_reg_bytes, from_wide, to_wide};
 use envcore::winenv::{RegKind, RegValue};
-use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
+use windows_sys::Win32::Foundation::{
+    ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS,
+};
 use windows_sys::Win32::System::Registry::*;
 
 /// Registry root.
@@ -128,7 +130,11 @@ impl RegKey {
             match rc {
                 ERROR_SUCCESS => {
                     data.truncate(data_len as usize);
-                    out.push(RawValue { name: from_wide(&name[..name_len as usize]), kind, data });
+                    out.push(RawValue {
+                        name: from_wide(&name[..name_len as usize]),
+                        kind,
+                        data,
+                    });
                     index += 1;
                 }
                 ERROR_NO_MORE_ITEMS => break,
@@ -137,7 +143,10 @@ impl RegKey {
                     name_cap = (name_cap * 2).max(name_len as usize + 1).min(32_768);
                     data_cap = (data_cap * 2).max(data_len as usize + 2);
                     if data_cap > 64 * 1024 * 1024 {
-                        return Err(SysError::new(format!("Reading {}", self.display), "A value is too large."));
+                        return Err(SysError::new(
+                            format!("Reading {}", self.display),
+                            "A value is too large.",
+                        ));
                     }
                 }
                 code => return Err(SysError::with_code(format!("Reading {}", self.display), code)),
@@ -157,7 +166,11 @@ impl RegKey {
                     RegKind::Sz | RegKind::ExpandSz => from_reg_bytes(&v.data),
                     RegKind::Other(_) => String::new(),
                 };
-                RegValue { name: v.name, value, kind }
+                RegValue {
+                    name: v.name,
+                    value,
+                    kind,
+                }
             })
             .collect())
     }
@@ -171,16 +184,32 @@ impl RegKey {
             let mut kind = 0u32;
             // SAFETY: buffer sized as declared.
             let rc = unsafe {
-                RegQueryValueExW(self.hkey, wname.as_ptr(), std::ptr::null(), &mut kind, data.as_mut_ptr(), &mut len)
+                RegQueryValueExW(
+                    self.hkey,
+                    wname.as_ptr(),
+                    std::ptr::null(),
+                    &mut kind,
+                    data.as_mut_ptr(),
+                    &mut len,
+                )
             };
             match rc {
                 ERROR_SUCCESS => {
                     data.truncate(len as usize);
-                    return Ok(Some(RawValue { name: name.to_string(), kind, data }));
+                    return Ok(Some(RawValue {
+                        name: name.to_string(),
+                        kind,
+                        data,
+                    }));
                 }
                 ERROR_FILE_NOT_FOUND => return Ok(None),
                 ERROR_MORE_DATA => cap = (len as usize).max(cap * 2),
-                code => return Err(SysError::with_code(format!("Reading {}\\{name}", self.display), code)),
+                code => {
+                    return Err(SysError::with_code(
+                        format!("Reading {}\\{name}", self.display),
+                        code,
+                    ));
+                }
             }
         }
     }
@@ -194,7 +223,8 @@ impl RegKey {
 
     pub fn get_dword(&self, name: &str) -> SysResult<Option<u32>> {
         Ok(self.get(name)?.and_then(|v| {
-            (v.kind == REG_DWORD && v.data.len() >= 4).then(|| u32::from_le_bytes([v.data[0], v.data[1], v.data[2], v.data[3]]))
+            (v.kind == REG_DWORD && v.data.len() >= 4)
+                .then(|| u32::from_le_bytes([v.data[0], v.data[1], v.data[2], v.data[3]]))
         }))
     }
 
@@ -204,16 +234,31 @@ impl RegKey {
             RegKind::Sz => REG_SZ,
             RegKind::ExpandSz => REG_EXPAND_SZ,
             RegKind::Other(_) => {
-                return Err(SysError::new(format!("Writing {name}"), "Only REG_SZ and REG_EXPAND_SZ values can be written."));
+                return Err(SysError::new(
+                    format!("Writing {name}"),
+                    "Only REG_SZ and REG_EXPAND_SZ values can be written.",
+                ));
             }
         };
         let wname = to_wide(name);
         let data: Vec<u16> = value.encode_utf16().chain(std::iter::once(0)).collect();
         let bytes = (data.len() * 2) as u32;
         // SAFETY: data pointer/length describe a valid UTF-16 buffer including the terminating NUL.
-        let rc = unsafe { RegSetValueExW(self.hkey, wname.as_ptr(), 0, raw_kind, data.as_ptr().cast(), bytes) };
+        let rc = unsafe {
+            RegSetValueExW(
+                self.hkey,
+                wname.as_ptr(),
+                0,
+                raw_kind,
+                data.as_ptr().cast(),
+                bytes,
+            )
+        };
         if rc != ERROR_SUCCESS {
-            return Err(SysError::with_code(format!("Writing {}\\{name}", self.display), rc));
+            return Err(SysError::with_code(
+                format!("Writing {}\\{name}", self.display),
+                rc,
+            ));
         }
         Ok(())
     }
@@ -222,9 +267,21 @@ impl RegKey {
     pub fn set_raw(&self, name: &str, kind: u32, data: &[u8]) -> SysResult<()> {
         let wname = to_wide(name);
         // SAFETY: pointer/length describe `data`.
-        let rc = unsafe { RegSetValueExW(self.hkey, wname.as_ptr(), 0, kind, data.as_ptr(), data.len() as u32) };
+        let rc = unsafe {
+            RegSetValueExW(
+                self.hkey,
+                wname.as_ptr(),
+                0,
+                kind,
+                data.as_ptr(),
+                data.len() as u32,
+            )
+        };
         if rc != ERROR_SUCCESS {
-            return Err(SysError::with_code(format!("Writing {}\\{name}", self.display), rc));
+            return Err(SysError::with_code(
+                format!("Writing {}\\{name}", self.display),
+                rc,
+            ));
         }
         Ok(())
     }
@@ -237,7 +294,10 @@ impl RegKey {
         match rc {
             ERROR_SUCCESS => Ok(true),
             ERROR_FILE_NOT_FOUND => Ok(false),
-            code => Err(SysError::with_code(format!("Deleting {}\\{name}", self.display), code)),
+            code => Err(SysError::with_code(
+                format!("Deleting {}\\{name}", self.display),
+                code,
+            )),
         }
     }
 
@@ -293,9 +353,15 @@ pub fn delete_tree(hive: Hive, path: &str) -> SysResult<()> {
             let rc2 = unsafe { RegDeleteKeyW(hive.handle(), wpath.as_ptr()) };
             match rc2 {
                 ERROR_SUCCESS | ERROR_FILE_NOT_FOUND => Ok(()),
-                code => Err(SysError::with_code(format!(r"Deleting {}\{path}", hive.short()), code)),
+                code => Err(SysError::with_code(
+                    format!(r"Deleting {}\{path}", hive.short()),
+                    code,
+                )),
             }
         }
-        code => Err(SysError::with_code(format!(r"Deleting {}\{path}", hive.short()), code)),
+        code => Err(SysError::with_code(
+            format!(r"Deleting {}\{path}", hive.short()),
+            code,
+        )),
     }
 }

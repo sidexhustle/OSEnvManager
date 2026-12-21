@@ -38,10 +38,16 @@ pub fn run_with_timeout(mut cmd: Command, stdin: Option<&[u8]>, timeout: Duratio
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    cmd.stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() });
+    cmd.stdin(if stdin.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    });
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
     let program = cmd.get_program().to_string_lossy().into_owned();
-    let mut child = cmd.spawn().map_err(|e| SysError::new(format!("Starting {program}"), e.to_string()))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| SysError::new(format!("Starting {program}"), e.to_string()))?;
     if let Some(data) = stdin {
         let mut s = child.stdin.take().expect("piped stdin");
         let data = data.to_vec();
@@ -77,10 +83,17 @@ pub fn run_with_timeout(mut cmd: Command, stdin: Option<&[u8]>, timeout: Duratio
     let stdout = t_out.join().unwrap_or_default();
     let stderr = t_err.join().unwrap_or_default();
     match status {
-        Some(s) => Ok(ExecOutput { code: s.code(), stdout, stderr }),
+        Some(s) => Ok(ExecOutput {
+            code: s.code(),
+            stdout,
+            stderr,
+        }),
         None => Err(SysError::new(
             format!("Running {program}"),
-            format!("The command did not finish within {} seconds and was stopped.", timeout.as_secs()),
+            format!(
+                "The command did not finish within {} seconds and was stopped.",
+                timeout.as_secs()
+            ),
         )),
     }
 }
@@ -93,7 +106,9 @@ pub struct Wsl {
 
 impl Default for Wsl {
     fn default() -> Self {
-        Self { exe: "wsl.exe".into() }
+        Self {
+            exe: "wsl.exe".into(),
+        }
     }
 }
 
@@ -113,7 +128,11 @@ impl Wsl {
         c.args(["--list", "--running", "--quiet"]);
         let out = run_with_timeout(c, None, Duration::from_secs(15))?;
         let text = decode_console_output(&out.stdout);
-        Ok(text.lines().map(|l| l.trim().trim_matches('\u{feff}').to_string()).filter(|l| !l.is_empty()).collect())
+        Ok(text
+            .lines()
+            .map(|l| l.trim().trim_matches('\u{feff}').to_string())
+            .filter(|l| !l.is_empty())
+            .collect())
     }
 
     /// Runs a shipped script inside `distro`. `root` runs it as root (`-u root`).
@@ -143,12 +162,16 @@ impl Wsl {
 pub fn installed_distros() -> SysResult<Vec<(String, u32, bool)>> {
     use crate::win::registry::{Hive, RegKey};
     const LXSS: &str = r"Software\Microsoft\Windows\CurrentVersion\Lxss";
-    let Some(root) = RegKey::open(Hive::CurrentUser, LXSS, false)? else { return Ok(Vec::new()) };
+    let Some(root) = RegKey::open(Hive::CurrentUser, LXSS, false)? else {
+        return Ok(Vec::new());
+    };
     let default = root.get_string("DefaultDistribution")?.unwrap_or_default();
     let mut out = Vec::new();
     for sub in root.subkeys()? {
         if let Some(k) = RegKey::open(Hive::CurrentUser, &format!(r"{LXSS}\{sub}"), false)? {
-            let Some(name) = k.get_string("DistributionName")? else { continue };
+            let Some(name) = k.get_string("DistributionName")? else {
+                continue;
+            };
             let version = k.get_dword("Version")?.unwrap_or(2);
             // State 1 = installed; other states are installing/uninstalling.
             if k.get_dword("State")?.unwrap_or(1) != 1 {
@@ -157,7 +180,10 @@ pub fn installed_distros() -> SysResult<Vec<(String, u32, bool)>> {
             out.push((name, version, sub.eq_ignore_ascii_case(&default)));
         }
     }
-    out.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
+    out.sort_by(|a, b| {
+        b.2.cmp(&a.2)
+            .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+    });
     Ok(out)
 }
 
@@ -181,7 +207,12 @@ pub fn list_distros(wsl: &Wsl) -> SysResult<Vec<DistroInfo>> {
                 Ok(_) => DistroState::Stopped,
                 Err(_) => DistroState::Unknown,
             };
-            DistroInfo { name, state, version, is_default }
+            DistroInfo {
+                name,
+                state,
+                version,
+                is_default,
+            }
         })
         .collect())
 }
@@ -309,7 +340,10 @@ fn split_kv(field: &[u8]) -> Option<(String, String)> {
     if eq == 0 {
         return None;
     }
-    Some((String::from_utf8_lossy(&field[..eq]).into_owned(), String::from_utf8_lossy(&field[eq + 1..]).into_owned()))
+    Some((
+        String::from_utf8_lossy(&field[..eq]).into_owned(),
+        String::from_utf8_lossy(&field[eq + 1..]).into_owned(),
+    ))
 }
 
 pub fn sha256_hex(data: &[u8]) -> String {
@@ -330,7 +364,10 @@ pub fn parse_append_windows_path(conf: &str) -> bool {
             && let Some((k, v)) = t.split_once('=')
             && k.trim().eq_ignore_ascii_case("appendWindowsPath")
         {
-            value = !matches!(v.trim().trim_matches('"').to_lowercase().as_str(), "false" | "0" | "no");
+            value = !matches!(
+                v.trim().trim_matches('"').to_lowercase().as_str(),
+                "false" | "0" | "no"
+            );
         }
     }
     value
@@ -341,7 +378,9 @@ pub fn parse_capture(distro: &str, out: &[u8]) -> SysResult<WslState> {
     let err = |m: &str| SysError::new(format!("Reading WSL distribution '{distro}'"), m.to_string());
     let mut r = Reader { b: out, i: 0 };
     if !r.find(b"OSENV1\0") {
-        return Err(err("The distribution did not return the expected data (is /bin/sh available?)."));
+        return Err(err(
+            "The distribution did not return the expected data (is /bin/sh available?).",
+        ));
     }
     let mut user = String::new();
     let mut home = String::new();
@@ -373,16 +412,21 @@ pub fn parse_capture(distro: &str, out: &[u8]) -> SysResult<WslState> {
     let mut effective_env = EnvMap::new(Flavor::Posix);
     let mut dir_exists = BTreeMap::new();
     let mut warnings = Vec::new();
-    loop {
-        let Some(tag) = r.text() else { break };
+    while let Some(tag) = r.text() {
         match tag.as_str() {
             "file" => {
                 let path = r.text().ok_or_else(|| err("Truncated file list."))?;
                 let status = r.text().ok_or_else(|| err("Truncated file list."))?;
                 match status.as_str() {
                     "ok" => {
-                        let n: usize = r.text().and_then(|s| s.trim().parse().ok()).ok_or_else(|| err("Bad file size."))?;
-                        let data = r.bytes(n).ok_or_else(|| err("A file changed while it was read; refresh to retry."))?.to_vec();
+                        let n: usize = r
+                            .text()
+                            .and_then(|s| s.trim().parse().ok())
+                            .ok_or_else(|| err("Bad file size."))?;
+                        let data = r
+                            .bytes(n)
+                            .ok_or_else(|| err("A file changed while it was read; refresh to retry."))?
+                            .to_vec();
                         if r.field() != Some(&b""[..]) {
                             return Err(err("A file changed while it was read; refresh to retry."));
                         }
@@ -394,8 +438,7 @@ pub fn parse_capture(distro: &str, out: &[u8]) -> SysResult<WslState> {
             }
             "effective" => {
                 if r.find(b"\x1eOSENV-EFF\x1e") {
-                    loop {
-                        let Some(f) = r.field() else { break };
+                    while let Some(f) = r.field() {
                         if f == b"OSENV-DIRS" {
                             break;
                         }
@@ -403,8 +446,7 @@ pub fn parse_capture(distro: &str, out: &[u8]) -> SysResult<WslState> {
                             effective_env.set(k, v);
                         }
                     }
-                    loop {
-                        let Some(f) = r.field() else { break };
+                    while let Some(f) = r.field() {
                         if f.is_empty() {
                             // the "\0" printed before end-effective
                             continue;
@@ -443,8 +485,10 @@ pub fn parse_capture(distro: &str, out: &[u8]) -> SysResult<WslState> {
         }
         if path == "/etc/profile" {
             // profile.d scripts run from /etc/profile, in name order.
-            let mut extra: Vec<&(String, bool, bool, Vec<u8>)> =
-                raw_files.iter().filter(|(p, ..)| p.starts_with("/etc/profile.d/") && p.ends_with(".sh")).collect();
+            let mut extra: Vec<&(String, bool, bool, Vec<u8>)> = raw_files
+                .iter()
+                .filter(|(p, ..)| p.starts_with("/etc/profile.d/") && p.ends_with(".sh"))
+                .collect();
             extra.sort_by(|a, b| a.0.cmp(&b.0));
             for (p, e, rd, d) in extra {
                 files.push(make_file(p, FileSyntax::Shell, true, *e, *rd, d));
@@ -453,10 +497,19 @@ pub fn parse_capture(distro: &str, out: &[u8]) -> SysResult<WslState> {
     }
     // The system managed file is always listed (it may not exist yet).
     if !files.iter().any(|f| f.path == shellcfg::SYSTEM_MANAGED_FILE) {
-        let existing = raw_files.iter().find(|(p, ..)| p == shellcfg::SYSTEM_MANAGED_FILE);
+        let existing = raw_files
+            .iter()
+            .find(|(p, ..)| p == shellcfg::SYSTEM_MANAGED_FILE);
         match existing {
             Some((p, e, rd, d)) => files.push(make_file(p, FileSyntax::Shell, true, *e, *rd, d)),
-            None => files.push(make_file(shellcfg::SYSTEM_MANAGED_FILE, FileSyntax::Shell, true, false, false, &[])),
+            None => files.push(make_file(
+                shellcfg::SYSTEM_MANAGED_FILE,
+                FileSyntax::Shell,
+                true,
+                false,
+                false,
+                &[],
+            )),
         }
     }
     let append_windows_path = raw_files
@@ -489,13 +542,31 @@ pub fn parse_capture(distro: &str, out: &[u8]) -> SysResult<WslState> {
     })
 }
 
-fn make_file(path: &str, syntax: FileSyntax, system: bool, exists: bool, readable: bool, data: &[u8]) -> WslFile {
+fn make_file(
+    path: &str,
+    syntax: FileSyntax,
+    system: bool,
+    exists: bool,
+    readable: bool,
+    data: &[u8],
+) -> WslFile {
     let content = String::from_utf8_lossy(data).into_owned();
     let sha256 = if exists { sha256_hex(data) } else { String::new() };
-    let mut f = WslFile { path: path.to_string(), syntax, system, exists, readable, content, sha256, parsed: Default::default() };
+    let mut f = WslFile {
+        path: path.to_string(),
+        syntax,
+        system,
+        exists,
+        readable,
+        content,
+        sha256,
+        parsed: Default::default(),
+    };
     f.parsed = shellcfg::parse(syntax, &f.content);
     if exists && !readable {
-        f.parsed.problems.push("The file is not readable by your WSL user.".into());
+        f.parsed
+            .problems
+            .push("The file is not readable by your WSL user.".into());
     }
     f
 }
@@ -503,12 +574,23 @@ fn make_file(path: &str, syntax: FileSyntax, system: bool, exists: bool, readabl
 /// Loads (and, if needed, starts) a distribution and captures its environment.
 pub fn capture(wsl: &Wsl, distro: &str) -> SysResult<WslState> {
     let args = candidate_files();
-    let out = wsl.run_script(distro, false, CAPTURE_SCRIPT, &args, None, Duration::from_secs(60))?;
+    let out = wsl.run_script(
+        distro,
+        false,
+        CAPTURE_SCRIPT,
+        &args,
+        None,
+        Duration::from_secs(60),
+    )?;
     if out.stdout.is_empty() {
         let msg = out.stderr_text();
         return Err(SysError::new(
             format!("Loading WSL distribution '{distro}'"),
-            if msg.is_empty() { "wsl.exe returned no output.".to_string() } else { msg },
+            if msg.is_empty() {
+                "wsl.exe returned no output.".to_string()
+            } else {
+                msg
+            },
         ));
     }
     parse_capture(distro, &out.stdout)
@@ -551,28 +633,93 @@ printf 'OSENV-OK %s\n' "$(sha256sum -- "$f" | cut -d' ' -f1)"
 /// Result of a WSL file write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WriteOutcome {
-    Written { sha256: String },
+    Written {
+        sha256: String,
+    },
     /// The file changed since it was read; nothing was written.
     Conflict,
 }
 
 /// Writes a file inside a distribution, guarded by the expected hash (empty = file must not exist).
-pub fn write_file(wsl: &Wsl, distro: &str, root: bool, path: &str, expected_sha256: &str, content: &[u8]) -> SysResult<WriteOutcome> {
-    let expected = if expected_sha256.is_empty() { "-" } else { expected_sha256 };
-    let out = wsl.run_script(distro, root, WRITE_SCRIPT, &[path, expected, "644"], Some(content), Duration::from_secs(60))?;
+pub fn write_file(
+    wsl: &Wsl,
+    distro: &str,
+    root: bool,
+    path: &str,
+    expected_sha256: &str,
+    content: &[u8],
+) -> SysResult<WriteOutcome> {
+    let expected = if expected_sha256.is_empty() {
+        "-"
+    } else {
+        expected_sha256
+    };
+    let out = wsl.run_script(
+        distro,
+        root,
+        WRITE_SCRIPT,
+        &[path, expected, "644"],
+        Some(content),
+        Duration::from_secs(60),
+    )?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     if out.code == Some(3) && out.stderr_text().contains("OSENV-CONFLICT") {
         return Ok(WriteOutcome::Conflict);
     }
     match stdout.lines().find_map(|l| l.strip_prefix("OSENV-OK ")) {
-        Some(h) if out.code == Some(0) => Ok(WriteOutcome::Written { sha256: h.trim().to_string() }),
-        _ => Err(SysError::new(
-            format!("Writing {path} in '{distro}'"),
-            {
-                let e = out.stderr_text();
-                if e.is_empty() { format!("The write failed (exit code {:?}).", out.code) } else { e }
-            },
-        )),
+        Some(h) if out.code == Some(0) => Ok(WriteOutcome::Written {
+            sha256: h.trim().to_string(),
+        }),
+        _ => Err(SysError::new(format!("Writing {path} in '{distro}'"), {
+            let e = out.stderr_text();
+            if e.is_empty() {
+                format!("The write failed (exit code {:?}).", out.code)
+            } else {
+                e
+            }
+        })),
+    }
+}
+
+/// Shipped script: prints `ok\0<size>\0<bytes>\0` for a readable file or `missing\0` (symlinks followed).
+pub const READ_SCRIPT: &str = r#"shift
+f=$1
+if [ -f "$f" ]; then
+  n=$(wc -c < "$f" | tr -d ' ')
+  printf 'ok\000%s\000' "$n"; cat -- "$f"; printf '\000'
+else
+  printf 'missing\000'
+fi
+"#;
+
+/// Reads a file inside a distribution. `None` when it does not exist.
+pub fn read_file(wsl: &Wsl, distro: &str, root: bool, path: &str) -> SysResult<Option<Vec<u8>>> {
+    let out = wsl.run_script(distro, root, READ_SCRIPT, &[path], None, Duration::from_secs(30))?;
+    let err = || {
+        SysError::new(
+            format!("Reading {path} in '{distro}'"),
+            "Unexpected output from the distribution.",
+        )
+    };
+    let mut r = Reader { b: &out.stdout, i: 0 };
+    match r.text().as_deref() {
+        Some("missing") => Ok(None),
+        Some("ok") => {
+            let n: usize = r.text().and_then(|s| s.trim().parse().ok()).ok_or_else(err)?;
+            let data = r.bytes(n).ok_or_else(err)?.to_vec();
+            if r.field() != Some(&b""[..]) {
+                return Err(err());
+            }
+            Ok(Some(data))
+        }
+        _ => {
+            let e = out.stderr_text();
+            Err(if e.is_empty() {
+                err()
+            } else {
+                SysError::new(format!("Reading {path} in '{distro}'"), e)
+            })
+        }
     }
 }
 
@@ -594,7 +741,12 @@ pub fn find_executables(wsl: &Wsl, distro: &str, path_value: &str, names: &[&str
     let mut args: Vec<&str> = vec![path_value];
     args.extend_from_slice(names);
     let out = wsl.run_script(distro, false, LOOKUP_SCRIPT, &args, None, Duration::from_secs(30))?;
-    Ok(out.stdout.split(|&c| c == 0).filter(|s| !s.is_empty()).map(|s| String::from_utf8_lossy(s).into_owned()).collect())
+    Ok(out
+        .stdout
+        .split(|&c| c == 0)
+        .filter(|s| !s.is_empty())
+        .map(|s| String::from_utf8_lossy(s).into_owned())
+        .collect())
 }
 
 /// Runs `<exe> <args>` inside a distribution with the effective environment of a login shell (used to verify
@@ -650,7 +802,11 @@ mod tests {
         assert_eq!(profile.sha256, sha256_hex(b"export JAVA_HOME=/opt/jdk\n\0weird"));
         assert!(s.file("/etc/profile.d/z.sh").is_some());
         assert_eq!(s.managed_target.as_deref(), Some("/home/u/.profile"));
-        assert!(s.files.iter().any(|f| f.path == shellcfg::SYSTEM_MANAGED_FILE && !f.exists));
+        assert!(
+            s.files
+                .iter()
+                .any(|f| f.path == shellcfg::SYSTEM_MANAGED_FILE && !f.exists)
+        );
         assert!(s.warnings.is_empty());
     }
 
@@ -674,8 +830,12 @@ mod tests {
     #[test]
     fn wsl_conf_parsing() {
         assert!(parse_append_windows_path(""));
-        assert!(!parse_append_windows_path("[interop]\nappendWindowsPath = false\n"));
-        assert!(parse_append_windows_path("[automount]\nappendWindowsPath=false\n"));
+        assert!(!parse_append_windows_path(
+            "[interop]\nappendWindowsPath = false\n"
+        ));
+        assert!(parse_append_windows_path(
+            "[automount]\nappendWindowsPath=false\n"
+        ));
     }
 
     #[test]
@@ -684,8 +844,17 @@ mod tests {
         if !std::path::Path::new("/bin/sh").exists() {
             return;
         }
-        for s in [CAPTURE_SCRIPT, WRITE_SCRIPT, LOOKUP_SCRIPT, RUN_SCRIPT] {
-            let out = std::process::Command::new("/bin/sh").args(["-n", "-c", s]).output().unwrap();
+        for s in [
+            CAPTURE_SCRIPT,
+            WRITE_SCRIPT,
+            READ_SCRIPT,
+            LOOKUP_SCRIPT,
+            RUN_SCRIPT,
+        ] {
+            let out = std::process::Command::new("/bin/sh")
+                .args(["-n", "-c", s])
+                .output()
+                .unwrap();
             assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         }
     }
@@ -699,8 +868,18 @@ mod tests {
         std::fs::write(&f, b"old\n").unwrap();
         let run = |expected: &str, content: &[u8]| {
             let mut c = std::process::Command::new("/bin/sh");
-            c.args(["-c", WRITE_SCRIPT, "sh", "x", f.to_str().unwrap(), expected, "644"]);
-            c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+            c.args([
+                "-c",
+                WRITE_SCRIPT,
+                "sh",
+                "x",
+                f.to_str().unwrap(),
+                expected,
+                "644",
+            ]);
+            c.stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
             let mut ch = c.spawn().unwrap();
             ch.stdin.take().unwrap().write_all(content).unwrap();
             ch.wait_with_output().unwrap()
@@ -711,7 +890,10 @@ mod tests {
         let o = run(&sha256_hex(b"old\n"), b"new\n");
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
         assert_eq!(std::fs::read(&f).unwrap(), b"new\n");
-        assert_eq!(std::fs::read(dir.path().join("profile.osenvmanager.bak")).unwrap(), b"old\n");
+        assert_eq!(
+            std::fs::read(dir.path().join("profile.osenvmanager.bak")).unwrap(),
+            b"old\n"
+        );
         assert!(String::from_utf8_lossy(&o.stdout).contains(&sha256_hex(b"new\n")));
         // Symlinks are followed: the link stays a link.
         let target = dir.path().join("real");
@@ -719,8 +901,18 @@ mod tests {
         let link = dir.path().join("link");
         std::os::unix::fs::symlink(&target, &link).unwrap();
         let mut c = std::process::Command::new("/bin/sh");
-        c.args(["-c", WRITE_SCRIPT, "sh", "x", link.to_str().unwrap(), &sha256_hex(b"r\n"), "644"]);
-        c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        c.args([
+            "-c",
+            WRITE_SCRIPT,
+            "sh",
+            "x",
+            link.to_str().unwrap(),
+            &sha256_hex(b"r\n"),
+            "644",
+        ]);
+        c.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         let mut ch = c.spawn().unwrap();
         ch.stdin.take().unwrap().write_all(b"r2\n").unwrap();
         assert!(ch.wait_with_output().unwrap().status.success());
@@ -730,7 +922,9 @@ mod tests {
         let nf = dir.path().join("sub/new.sh");
         let mut c = std::process::Command::new("/bin/sh");
         c.args(["-c", WRITE_SCRIPT, "sh", "x", nf.to_str().unwrap(), "-", "644"]);
-        c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        c.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         let mut ch = c.spawn().unwrap();
         ch.stdin.take().unwrap().write_all(b"n\n").unwrap();
         assert!(ch.wait_with_output().unwrap().status.success());

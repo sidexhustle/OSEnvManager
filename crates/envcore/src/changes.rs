@@ -39,7 +39,9 @@ impl WriteTarget {
         match self {
             WriteTarget::WinUser => (0, "", None),
             WriteTarget::WinSystem => (1, "", None),
-            WriteTarget::WslFile { path, existing, .. } => (2, path.as_str(), existing.as_ref().map(|d| d.stmt_start)),
+            WriteTarget::WslFile { path, existing, .. } => {
+                (2, path.as_str(), existing.as_ref().map(|d| d.stmt_start))
+            }
         }
     }
 
@@ -61,7 +63,9 @@ impl WriteTarget {
             WriteTarget::WinSystem => "System variables (HKLM)".to_string(),
             WriteTarget::WslFile { path, existing, .. } => {
                 let shown = match home.and_then(|h| path.strip_prefix(h).map(|r| (h, r))) {
-                    Some((h, rest)) if !h.is_empty() && (rest.is_empty() || rest.starts_with('/')) => format!("~{rest}"),
+                    Some((h, rest)) if !h.is_empty() && (rest.is_empty() || rest.starts_with('/')) => {
+                        format!("~{rest}")
+                    }
                     _ => path.clone(),
                 };
                 match existing {
@@ -84,6 +88,10 @@ pub enum ChangeOp {
         mode: ValueMode,
     },
     Delete,
+    /// Replace a whole WSL file (used when restoring a backup). `name` holds the file path.
+    ReplaceFile {
+        content: String,
+    },
 }
 
 /// The value a change replaces, captured when the edit started (used for conflict detection and rollback).
@@ -110,27 +118,40 @@ impl Change {
     pub fn action(&self) -> Action {
         match (&self.op, &self.original) {
             (ChangeOp::Delete, _) => Action::Delete,
-            (ChangeOp::Set { .. }, None) => Action::Add,
-            (ChangeOp::Set { .. }, Some(_)) => Action::Modify,
+            (ChangeOp::Set { .. } | ChangeOp::ReplaceFile { .. }, None) => Action::Add,
+            (ChangeOp::Set { .. } | ChangeOp::ReplaceFile { .. }, Some(_)) => Action::Modify,
         }
     }
 
     pub fn new_value(&self) -> Option<&str> {
         match &self.op {
             ChangeOp::Set { value, .. } => Some(value),
+            ChangeOp::ReplaceFile { content } => Some(content),
             ChangeOp::Delete => None,
         }
+    }
+
+    pub fn is_file_replacement(&self) -> bool {
+        matches!(self.op, ChangeOp::ReplaceFile { .. })
     }
 
     /// The Windows value type that will be written.
     pub fn effective_reg_kind(&self) -> RegKind {
         match &self.op {
-            ChangeOp::Set { reg_kind: Some(k), .. } => *k,
-            ChangeOp::Set { value, reg_kind: None, .. } => match &self.original {
-                Some(Original { reg_kind: Some(k), .. }) if !matches!(k, RegKind::Other(_)) => *k,
+            ChangeOp::Set {
+                reg_kind: Some(k), ..
+            } => *k,
+            ChangeOp::Set {
+                value,
+                reg_kind: None,
+                ..
+            } => match &self.original {
+                Some(Original {
+                    reg_kind: Some(k), ..
+                }) if !matches!(k, RegKind::Other(_)) => *k,
                 _ => RegKind::default_for(value),
             },
-            ChangeOp::Delete => RegKind::Sz,
+            ChangeOp::Delete | ChangeOp::ReplaceFile { .. } => RegKind::Sz,
         }
     }
 }
@@ -217,6 +238,7 @@ impl ChangeSet {
             (ChangeOp::Set { value, reg_kind, .. }, Some(o)) => {
                 value == &o.value && (reg_kind.is_none() || *reg_kind == o.reg_kind)
             }
+            (ChangeOp::ReplaceFile { content }, Some(o)) => content == &o.value,
             _ => false,
         };
         if is_noop {
@@ -329,12 +351,24 @@ pub fn list_diff(flavor: Flavor, before: &str, after: &str) -> ListDiff {
         Flavor::Windows => x.eq_ignore_ascii_case(y),
         Flavor::Posix => x == y,
     };
-    let added: Vec<String> = a.iter().filter(|x| !b.iter().any(|y| eq(x, y))).cloned().collect();
-    let removed: Vec<String> = b.iter().filter(|x| !a.iter().any(|y| eq(x, y))).cloned().collect();
+    let added: Vec<String> = a
+        .iter()
+        .filter(|x| !b.iter().any(|y| eq(x, y)))
+        .cloned()
+        .collect();
+    let removed: Vec<String> = b
+        .iter()
+        .filter(|x| !a.iter().any(|y| eq(x, y)))
+        .cloned()
+        .collect();
     let kept_b: Vec<&String> = b.iter().filter(|x| a.iter().any(|y| eq(x, y))).collect();
     let kept_a: Vec<&String> = a.iter().filter(|x| b.iter().any(|y| eq(x, y))).collect();
     let reordered = kept_a.len() == kept_b.len() && kept_a.iter().zip(&kept_b).any(|(x, y)| !eq(x, y));
-    ListDiff { added, removed, reordered }
+    ListDiff {
+        added,
+        removed,
+        reordered,
+    }
 }
 
 /// One line in the review dialog.
@@ -354,7 +388,11 @@ pub struct PreviewItem {
 }
 
 /// Builds review items. `home_of` gives the home directory of a WSL distribution for display.
-pub fn preview(changes: &ChangeSet, windows_elevated: bool, home_of: impl Fn(&str) -> Option<String>) -> Vec<PreviewItem> {
+pub fn preview(
+    changes: &ChangeSet,
+    windows_elevated: bool,
+    home_of: impl Fn(&str) -> Option<String>,
+) -> Vec<PreviewItem> {
     changes
         .iter()
         .map(|c| {
@@ -380,7 +418,7 @@ pub fn preview(changes: &ChangeSet, windows_elevated: bool, home_of: impl Fn(&st
                     }
                     _ => {}
                 }
-                if new_kind == RegKind::Sz && c.new_value().is_some_and(|v| crate::expand::windows_references(v).len() > 0) {
+                if new_kind == RegKind::Sz && c.new_value().is_some_and(|v| !crate::expand::windows_references(v).is_empty()) {
                     notes.push("References like %NAME% will not be expanded because the type is REG_SZ.".to_string());
                 }
             }
@@ -388,6 +426,13 @@ pub fn preview(changes: &ChangeSet, windows_elevated: bool, home_of: impl Fn(&st
                 && matches!(c.target, WriteTarget::WslFile { .. })
             {
                 notes.push("Written literally (no $ expansion).".to_string());
+            }
+            if c.is_file_replacement() {
+                let before_lines = c.original.as_ref().map(|o| o.value.lines().count()).unwrap_or(0);
+                let after_lines = c.new_value().map(|v| v.lines().count()).unwrap_or(0);
+                notes.push(format!(
+                    "The whole file is restored ({before_lines} → {after_lines} lines); other edits made since the backup are replaced."
+                ));
             }
             let before = c.original.as_ref().map(|o| o.value.clone());
             let after = c.new_value().map(str::to_string);
@@ -417,33 +462,78 @@ mod tests {
     use super::*;
 
     fn set(v: &str) -> ChangeOp {
-        ChangeOp::Set { value: v.into(), reg_kind: None, mode: ValueMode::Expand }
+        ChangeOp::Set {
+            value: v.into(),
+            reg_kind: None,
+            mode: ValueMode::Expand,
+        }
     }
 
     fn orig(v: &str) -> Option<Original> {
-        Some(Original { value: v.into(), reg_kind: Some(RegKind::Sz) })
+        Some(Original {
+            value: v.into(),
+            reg_kind: Some(RegKind::Sz),
+        })
     }
 
     #[test]
     fn merging_and_reverting() {
         let mut cs = ChangeSet::new();
-        let id = cs.upsert(EnvId::Windows, WriteTarget::WinUser, "JAVA_HOME", set("a"), orig("old"), "Edited");
+        let id = cs.upsert(
+            EnvId::Windows,
+            WriteTarget::WinUser,
+            "JAVA_HOME",
+            set("a"),
+            orig("old"),
+            "Edited",
+        );
         assert!(id.is_some());
-        let id2 = cs.upsert(EnvId::Windows, WriteTarget::WinUser, "java_home", set("b"), orig("ignored"), "Edited");
+        let id2 = cs.upsert(
+            EnvId::Windows,
+            WriteTarget::WinUser,
+            "java_home",
+            set("b"),
+            orig("ignored"),
+            "Edited",
+        );
         assert_eq!(id, id2);
         assert_eq!(cs.len(), 1);
         assert_eq!(cs.iter().next().unwrap().original.as_ref().unwrap().value, "old");
         // Editing back to the original drops the pending change.
-        assert!(cs.upsert(EnvId::Windows, WriteTarget::WinUser, "JAVA_HOME", set("old"), None, "").is_none());
+        assert!(
+            cs.upsert(
+                EnvId::Windows,
+                WriteTarget::WinUser,
+                "JAVA_HOME",
+                set("old"),
+                None,
+                ""
+            )
+            .is_none()
+        );
         assert!(cs.is_empty());
     }
 
     #[test]
     fn deleting_a_new_variable_drops_it() {
         let mut cs = ChangeSet::new();
-        cs.upsert(EnvId::Windows, WriteTarget::WinUser, "NEW", set("1"), None, "Edited");
+        cs.upsert(
+            EnvId::Windows,
+            WriteTarget::WinUser,
+            "NEW",
+            set("1"),
+            None,
+            "Edited",
+        );
         assert_eq!(cs.iter().next().unwrap().action(), Action::Add);
-        cs.upsert(EnvId::Windows, WriteTarget::WinUser, "NEW", ChangeOp::Delete, None, "Edited");
+        cs.upsert(
+            EnvId::Windows,
+            WriteTarget::WinUser,
+            "NEW",
+            ChangeOp::Delete,
+            None,
+            "Edited",
+        );
         assert!(cs.is_empty());
     }
 
@@ -464,7 +554,10 @@ mod tests {
         cs.upsert(wsl.clone(), t, "X", set("1"), None, "");
         assert_eq!(cs.len(), 4);
         assert!(cs.needs_elevation(false));
-        assert!(!cs.needs_elevation(true), "elevated app + WSL user file needs nothing");
+        assert!(
+            !cs.needs_elevation(true),
+            "elevated app + WSL user file needs nothing"
+        );
         let sys = WriteTarget::WslFile {
             path: "/etc/profile.d/osenvmanager.sh".into(),
             syntax: FileSyntax::Shell,
@@ -488,7 +581,10 @@ mod tests {
             origin: String::new(),
         };
         assert_eq!(c.effective_reg_kind(), RegKind::ExpandSz);
-        let c2 = Change { original: orig("x"), ..c.clone() };
+        let c2 = Change {
+            original: orig("x"),
+            ..c.clone()
+        };
         assert_eq!(c2.effective_reg_kind(), RegKind::Sz, "existing type is preserved");
     }
 
@@ -500,14 +596,21 @@ mod tests {
             WriteTarget::WinSystem,
             "Path",
             set(r"C:\b;C:\a;C:\new"),
-            Some(Original { value: r"C:\a;C:\b;C:\old".into(), reg_kind: Some(RegKind::ExpandSz) }),
+            Some(Original {
+                value: r"C:\a;C:\b;C:\old".into(),
+                reg_kind: Some(RegKind::ExpandSz),
+            }),
             "Edited",
         );
         cs.upsert(
             EnvId::Windows,
             WriteTarget::WinUser,
             "X",
-            ChangeOp::Set { value: "%A%".into(), reg_kind: Some(RegKind::Sz), mode: ValueMode::Expand },
+            ChangeOp::Set {
+                value: "%A%".into(),
+                reg_kind: Some(RegKind::Sz),
+                mode: ValueMode::Expand,
+            },
             None,
             "",
         );

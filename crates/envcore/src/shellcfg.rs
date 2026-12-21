@@ -59,7 +59,12 @@ impl ShellValue {
 
     /// The literal value when it contains no references.
     pub fn literal(&self) -> Option<String> {
-        self.is_static().then(|| self.segments.iter().map(|s| if let Seg::Lit(l) = s { l.as_str() } else { "" }).collect())
+        self.is_static().then(|| {
+            self.segments
+                .iter()
+                .map(|s| if let Seg::Lit(l) = s { l.as_str() } else { "" })
+                .collect()
+        })
     }
 
     /// Text in *expand-mode* syntax: literals with `$`, `\`, `"` and `` ` `` escaped, references as `${NAME}`
@@ -78,7 +83,10 @@ impl ShellValue {
                 }
                 Seg::Var(n) => {
                     let next_is_name_char = match self.segments.get(i + 1) {
-                        Some(Seg::Lit(l)) => l.chars().next().is_some_and(|c| c == '_' || c.is_ascii_alphanumeric()),
+                        Some(Seg::Lit(l)) => l
+                            .chars()
+                            .next()
+                            .is_some_and(|c| c == '_' || c.is_ascii_alphanumeric()),
                         _ => false,
                     };
                     if next_is_name_char {
@@ -199,7 +207,10 @@ pub struct ParsedFile {
 impl ParsedFile {
     /// Definitions that are environment variables: exported ones, or plain assignments of names that are
     /// exported elsewhere or present in `effective_names`.
-    pub fn env_defs<'a>(&'a self, is_effective: impl Fn(&str) -> bool + 'a) -> impl Iterator<Item = &'a ShellDef> + 'a {
+    pub fn env_defs<'a>(
+        &'a self,
+        is_effective: impl Fn(&str) -> bool + 'a,
+    ) -> impl Iterator<Item = &'a ShellDef> + 'a {
         self.defs.iter().filter(move |d| {
             d.kind != DefKind::Assign || self.exported_names.contains(&d.name) || is_effective(&d.name)
         })
@@ -224,10 +235,9 @@ fn split_assignment(word: &str) -> Option<(&str, usize)> {
     while i < b.len() && is_name_char(b[i]) {
         i += 1;
     }
+    // `NAME+=value` (append) is deliberately not treated as a plain definition.
     if i < b.len() && b[i] == b'=' {
         Some((&word[..i], i + 1))
-    } else if i + 1 < b.len() && b[i] == b'+' && b[i + 1] == b'=' {
-        None // NAME+=value appends; treated as not a plain definition.
     } else {
         None
     }
@@ -250,7 +260,10 @@ pub fn parse_value(raw: &str) -> ShellValue {
             b'"' => {
                 i += 1;
                 while i < b.len() && b[i] != b'"' {
-                    if b[i] == b'\\' && i + 1 < b.len() && matches!(b[i + 1], b'$' | b'\\' | b'"' | b'`' | b'\n') {
+                    if b[i] == b'\\'
+                        && i + 1 < b.len()
+                        && matches!(b[i + 1], b'$' | b'\\' | b'"' | b'`' | b'\n')
+                    {
                         if b[i + 1] != b'\n' {
                             v.push_lit(b[i + 1] as char);
                         }
@@ -338,9 +351,8 @@ fn parse_dollar(raw: &str, i: usize, v: &mut ShellValue) -> usize {
         b'{' => {
             let end = scan_braces(b, i + 1);
             let inner = &raw[i + 2..end.saturating_sub(1).max(i + 2)];
-            let simple = !inner.is_empty()
-                && is_name_start(inner.as_bytes()[0])
-                && inner.bytes().all(is_name_char);
+            let simple =
+                !inner.is_empty() && is_name_start(inner.as_bytes()[0]) && inner.bytes().all(is_name_char);
             if simple {
                 v.segments.push(Seg::Var(inner.to_string()));
             } else {
@@ -487,7 +499,13 @@ struct Lexer<'a> {
 
 impl<'a> Lexer<'a> {
     fn new(src: &'a str) -> Self {
-        Self { src, b: src.as_bytes(), i: 0, heredocs: Vec::new(), problems: Vec::new() }
+        Self {
+            src,
+            b: src.as_bytes(),
+            i: 0,
+            heredocs: Vec::new(),
+            problems: Vec::new(),
+        }
     }
 
     fn skip_heredoc_bodies(&mut self) {
@@ -495,10 +513,14 @@ impl<'a> Lexer<'a> {
         for (delim, strip_tabs) in docs {
             loop {
                 if self.i >= self.b.len() {
-                    self.problems.push(format!("Here-document '{delim}' is not terminated."));
+                    self.problems
+                        .push(format!("Here-document '{delim}' is not terminated."));
                     return;
                 }
-                let line_end = self.src[self.i..].find('\n').map(|p| self.i + p).unwrap_or(self.b.len());
+                let line_end = self.src[self.i..]
+                    .find('\n')
+                    .map(|p| self.i + p)
+                    .unwrap_or(self.b.len());
                 let mut line = &self.src[self.i..line_end];
                 line = line.strip_suffix('\r').unwrap_or(line);
                 if strip_tabs {
@@ -521,7 +543,11 @@ impl<'a> Lexer<'a> {
             match c {
                 b' ' | b'\t' | b'\r' => self.i += 1,
                 b'\\' if self.i + 1 < self.b.len() && self.b[self.i + 1] == b'\n' => self.i += 2,
-                b'\\' if self.i + 2 < self.b.len() && self.b[self.i + 1] == b'\r' && self.b[self.i + 2] == b'\n' => {
+                b'\\'
+                    if self.i + 2 < self.b.len()
+                        && self.b[self.i + 1] == b'\r'
+                        && self.b[self.i + 2] == b'\n' =>
+                {
                     self.i += 3
                 }
                 b'#' => {
@@ -536,7 +562,8 @@ impl<'a> Lexer<'a> {
                 }
                 b';' | b'&' | b'|' => {
                     self.i += 1;
-                    if self.i < self.b.len() && (self.b[self.i] == c || (c == b'|' && self.b[self.i] == b'&')) {
+                    if self.i < self.b.len() && (self.b[self.i] == c || (c == b'|' && self.b[self.i] == b'&'))
+                    {
                         self.i += 1;
                     }
                     return Some(Tok::Sep);
@@ -552,7 +579,8 @@ impl<'a> Lexer<'a> {
                 b'<' | b'>' => {
                     // Redirection operator; here-documents need their bodies skipped.
                     let start = self.i;
-                    while self.i < self.b.len() && matches!(self.b[self.i], b'<' | b'>' | b'&' | b'|' | b'-') {
+                    while self.i < self.b.len() && matches!(self.b[self.i], b'<' | b'>' | b'&' | b'|' | b'-')
+                    {
                         self.i += 1;
                     }
                     let op = &self.src[start..self.i];
@@ -562,7 +590,10 @@ impl<'a> Lexer<'a> {
                         }
                         let ws = self.i;
                         let we = self.word_end(ws);
-                        let delim: String = self.src[ws..we].chars().filter(|c| !matches!(c, '\'' | '"' | '\\')).collect();
+                        let delim: String = self.src[ws..we]
+                            .chars()
+                            .filter(|c| !matches!(c, '\'' | '"' | '\\'))
+                            .collect();
                         self.i = we;
                         if !delim.is_empty() {
                             self.heredocs.push((delim, op.ends_with('-')));
@@ -617,7 +648,11 @@ impl<'a> Lexer<'a> {
 }
 
 fn line_of(src: &str, offset: usize) -> usize {
-    src[..offset.min(src.len())].bytes().filter(|&c| c == b'\n').count() + 1
+    src[..offset.min(src.len())]
+        .bytes()
+        .filter(|&c| c == b'\n')
+        .count()
+        + 1
 }
 
 fn line_start(src: &str, offset: usize) -> usize {
@@ -656,7 +691,10 @@ fn find_managed_block(src: &str) -> Option<Range<usize>> {
 
 /// Parses a shell start-up file.
 pub fn parse_shell(src: &str) -> ParsedFile {
-    let mut out = ParsedFile { managed_block: find_managed_block(src), ..Default::default() };
+    let mut out = ParsedFile {
+        managed_block: find_managed_block(src),
+        ..Default::default()
+    };
     let mut lx = Lexer::new(src);
     let mut stack: Vec<Block> = Vec::new();
     let mut cmd: Vec<Range<usize>> = Vec::new();
@@ -664,7 +702,10 @@ pub fn parse_shell(src: &str) -> ParsedFile {
     let mut pending_defs: Vec<ShellDef> = Vec::new();
 
     // Processes the words of one simple command.
-    let finish = |cmd: &mut Vec<Range<usize>>, stack: &mut Vec<Block>, out: &mut ParsedFile, defs: &mut Vec<ShellDef>| {
+    let finish = |cmd: &mut Vec<Range<usize>>,
+                  stack: &mut Vec<Block>,
+                  out: &mut ParsedFile,
+                  defs: &mut Vec<ShellDef>| {
         let words: Vec<Range<usize>> = std::mem::take(cmd);
         if words.is_empty() {
             return;
@@ -742,38 +783,46 @@ pub fn parse_shell(src: &str) -> ParsedFile {
         let first = &src[rest[0].clone()];
         let stmt = rest[0].start..rest[rest.len() - 1].end;
         let whole_line = is_whole_line(src, &stmt);
-        let make = |name: &str, kind: DefKind, word: &Range<usize>, value_off: usize, multi: bool| -> ShellDef {
-            let value_span = word.start + value_off..word.end;
-            let raw_value = src[value_span.clone()].to_string();
-            let value = parse_value(&raw_value);
-            let readonly_reason = if conditional {
-                Some("Defined inside a conditional block, loop or function; edit the file manually.".to_string())
-            } else if multi {
-                Some("Several variables are set in one statement; edit the file manually.".to_string())
-            } else if value.has_complex() {
-                Some("The value uses command substitution or advanced shell expansion.".to_string())
-            } else if raw_value.contains('\n') {
-                Some("The value spans several lines.".to_string())
-            } else {
-                None
+        let make =
+            |name: &str, kind: DefKind, word: &Range<usize>, value_off: usize, multi: bool| -> ShellDef {
+                let value_span = word.start + value_off..word.end;
+                let raw_value = src[value_span.clone()].to_string();
+                let value = parse_value(&raw_value);
+                let readonly_reason = if conditional {
+                    Some(
+                        "Defined inside a conditional block, loop or function; edit the file manually."
+                            .to_string(),
+                    )
+                } else if multi {
+                    Some("Several variables are set in one statement; edit the file manually.".to_string())
+                } else if value.has_complex() {
+                    Some("The value uses command substitution or advanced shell expansion.".to_string())
+                } else if raw_value.contains('\n') {
+                    Some("The value spans several lines.".to_string())
+                } else {
+                    None
+                };
+                ShellDef {
+                    name: name.to_string(),
+                    kind,
+                    line: line_of(src, stmt.start),
+                    stmt: stmt.clone(),
+                    value_span,
+                    raw_value,
+                    value,
+                    whole_line,
+                    conditional,
+                    in_managed_block: false,
+                    readonly_reason,
+                }
             };
-            ShellDef {
-                name: name.to_string(),
-                kind,
-                line: line_of(src, stmt.start),
-                stmt: stmt.clone(),
-                value_span,
-                raw_value,
-                value,
-                whole_line,
-                conditional,
-                in_managed_block: false,
-                readonly_reason,
-            }
-        };
         match first {
             "export" | "declare" | "typeset" => {
-                let kind = if first == "export" { DefKind::Export } else { DefKind::Declare };
+                let kind = if first == "export" {
+                    DefKind::Export
+                } else {
+                    DefKind::Declare
+                };
                 let mut exported = first == "export";
                 let mut items = Vec::new();
                 for w in &rest[1..] {
@@ -797,10 +846,12 @@ pub fn parse_shell(src: &str) -> ParsedFile {
                     let t = &src[w.clone()];
                     if let Some((name, off)) = split_assignment(t) {
                         defs.push(make(name, kind, w, off, multi));
-                    } else if t.bytes().all(is_name_char) && !t.is_empty() && is_name_start(t.as_bytes()[0]) {
-                        if !out.exported_names.iter().any(|n| n == t) {
-                            out.exported_names.push(t.to_string());
-                        }
+                    } else if t.bytes().all(is_name_char)
+                        && !t.is_empty()
+                        && is_name_start(t.as_bytes()[0])
+                        && !out.exported_names.iter().any(|n| n == t)
+                    {
+                        out.exported_names.push(t.to_string());
                     }
                 }
             }
@@ -874,7 +925,8 @@ pub fn parse_shell(src: &str) -> ParsedFile {
     let _ = cmd_starts_line_after_sep;
     finish(&mut cmd, &mut stack, &mut out, &mut pending_defs);
     if !stack.is_empty() {
-        lx.problems.push("The file has unbalanced if/case/loop/function blocks.".into());
+        lx.problems
+            .push("The file has unbalanced if/case/loop/function blocks.".into());
     }
     if !lx.heredocs.is_empty() {
         lx.problems.push("A here-document is not terminated.".into());
@@ -882,8 +934,9 @@ pub fn parse_shell(src: &str) -> ParsedFile {
     out.problems = lx.problems;
     if !out.problems.is_empty() {
         for d in &mut pending_defs {
-            d.readonly_reason
-                .get_or_insert_with(|| "The file could not be parsed completely; edit it manually.".to_string());
+            d.readonly_reason.get_or_insert_with(|| {
+                "The file could not be parsed completely; edit it manually.".to_string()
+            });
         }
     }
     if let Some(block) = &out.managed_block {
@@ -920,7 +973,10 @@ pub fn parse_pam_environment(src: &str) -> ParsedFile {
             {
                 (value_raw[1..value_raw.len() - 1].to_string(), None)
             } else if value_raw.contains(['"', '\'']) {
-                (value_raw.to_string(), Some("The value has unbalanced quotes.".to_string()))
+                (
+                    value_raw.to_string(),
+                    Some("The value has unbalanced quotes.".to_string()),
+                )
             } else {
                 (value_raw.to_string(), None)
             };
@@ -931,7 +987,9 @@ pub fn parse_pam_environment(src: &str) -> ParsedFile {
                 stmt: start..value_start + value_raw.len(),
                 value_span: value_start..value_start + value_raw.len(),
                 raw_value: value_raw.to_string(),
-                value: ShellValue { segments: vec![Seg::Lit(value)] },
+                value: ShellValue {
+                    segments: vec![Seg::Lit(value)],
+                },
                 whole_line: true,
                 conditional: false,
                 in_managed_block: false,
@@ -972,7 +1030,9 @@ pub fn parse_fish(src: &str) -> ParsedFile {
                     stmt: start..start + t.len(),
                     value_span: start + t.len()..start + t.len(),
                     raw_value: raw.clone(),
-                    value: ShellValue { segments: vec![Seg::Lit(raw.trim_matches(['"', '\'']).to_string())] },
+                    value: ShellValue {
+                        segments: vec![Seg::Lit(raw.trim_matches(['"', '\'']).to_string())],
+                    },
                     whole_line: true,
                     conditional: false,
                     in_managed_block: false,
@@ -1066,7 +1126,9 @@ pub fn render_value(input: &str, mode: ValueMode) -> Result<String, EditError> {
                             let close = input[i + 2..].find('}').map(|p| i + 2 + p);
                             let simple = close.is_some_and(|e| {
                                 let inner = &input[i + 2..e];
-                                !inner.is_empty() && is_name_start(inner.as_bytes()[0]) && inner.bytes().all(is_name_char)
+                                !inner.is_empty()
+                                    && is_name_start(inner.as_bytes()[0])
+                                    && inner.bytes().all(is_name_char)
                             });
                             if let (true, Some(e)) = (simple, close) {
                                 out.push_str(&input[i..=e]);
@@ -1099,7 +1161,9 @@ pub fn render_pam_value(input: &str) -> Result<String, EditError> {
         return Err(EditError("/etc/environment values must be a single line.".into()));
     }
     if input.contains('"') {
-        return Err(EditError("/etc/environment values cannot contain double quotes.".into()));
+        return Err(EditError(
+            "/etc/environment values cannot contain double quotes.".into(),
+        ));
     }
     if input.is_empty() || input.contains([' ', '\t', '#', '\'']) {
         Ok(format!("\"{input}\""))
@@ -1116,7 +1180,11 @@ fn dominant_newline(src: &str) -> &'static str {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileEdit {
     /// Replace the value of an existing definition.
-    SetValue { def_stmt_start: usize, value_span: Range<usize>, rendered: String },
+    SetValue {
+        def_stmt_start: usize,
+        value_span: Range<usize>,
+        rendered: String,
+    },
     /// Remove an existing definition statement (whole lines only).
     Delete { stmt: Range<usize> },
     /// Append `export NAME=<rendered>` to the managed block (created if absent).
@@ -1130,7 +1198,11 @@ pub fn edit_set(def: &ShellDef, rendered: String) -> Result<FileEdit, EditError>
     if let Some(r) = &def.readonly_reason {
         return Err(EditError(r.clone()));
     }
-    Ok(FileEdit::SetValue { def_stmt_start: def.stmt.start, value_span: def.value_span.clone(), rendered })
+    Ok(FileEdit::SetValue {
+        def_stmt_start: def.stmt.start,
+        value_span: def.value_span.clone(),
+        rendered,
+    })
 }
 
 /// Builds a [`FileEdit`] that deletes `def`.
@@ -1139,9 +1211,13 @@ pub fn edit_delete(def: &ShellDef) -> Result<FileEdit, EditError> {
         return Err(EditError(r.clone()));
     }
     if !def.whole_line {
-        return Err(EditError("The definition shares its line with other commands; edit the file manually.".into()));
+        return Err(EditError(
+            "The definition shares its line with other commands; edit the file manually.".into(),
+        ));
     }
-    Ok(FileEdit::Delete { stmt: def.stmt.clone() })
+    Ok(FileEdit::Delete {
+        stmt: def.stmt.clone(),
+    })
 }
 
 /// Applies edits to `src`, preserving every other byte. Edits must have been computed against `src`.
@@ -1153,20 +1229,28 @@ pub fn apply_edits(src: &str, edits: &[FileEdit]) -> Result<String, EditError> {
     let mut appends_pam: Vec<(String, String)> = Vec::new();
     for e in edits {
         match e {
-            FileEdit::SetValue { value_span, rendered, .. } => ranged.push((value_span.clone(), rendered.clone())),
+            FileEdit::SetValue {
+                value_span, rendered, ..
+            } => ranged.push((value_span.clone(), rendered.clone())),
             FileEdit::Delete { stmt } => {
                 let ls = line_start(src, stmt.start);
                 let le = line_end(src, stmt.end);
                 let end = if le < src.len() { le + 1 } else { le };
                 // When deleting the final line without a trailing newline, also remove the preceding newline.
-                let start = if end == src.len() && !src.ends_with('\n') && ls > 0 { ls - 1 } else { ls };
+                let start = if end == src.len() && !src.ends_with('\n') && ls > 0 {
+                    ls - 1
+                } else {
+                    ls
+                };
                 ranged.push((start..end, String::new()));
             }
-            FileEdit::AppendManaged { name, rendered } => appends_managed.push((name.clone(), rendered.clone())),
+            FileEdit::AppendManaged { name, rendered } => {
+                appends_managed.push((name.clone(), rendered.clone()))
+            }
             FileEdit::AppendPam { name, rendered } => appends_pam.push((name.clone(), rendered.clone())),
         }
     }
-    ranged.sort_by(|a, b| b.0.start.cmp(&a.0.start));
+    ranged.sort_by_key(|r| std::cmp::Reverse(r.0.start));
     for w in ranged.windows(2) {
         if w[1].0.end > w[0].0.start {
             return Err(EditError("Two edits overlap in the same file.".into()));
@@ -1180,7 +1264,10 @@ pub fn apply_edits(src: &str, edits: &[FileEdit]) -> Result<String, EditError> {
         out.replace_range(r.clone(), text);
     }
     if !appends_managed.is_empty() {
-        let lines: String = appends_managed.iter().map(|(n, v)| format!("export {n}={v}{nl}")).collect();
+        let lines: String = appends_managed
+            .iter()
+            .map(|(n, v)| format!("export {n}={v}{nl}"))
+            .collect();
         match find_managed_block(&out) {
             Some(block) => {
                 // Insert before the end marker line.
@@ -1220,7 +1307,9 @@ pub fn apply_edits(src: &str, edits: &[FileEdit]) -> Result<String, EditError> {
 /// Content for the fully managed system file `/etc/profile.d/osenvmanager.sh`.
 pub fn render_system_managed_file(vars: &[(String, String)]) -> String {
     let mut s = String::new();
-    s.push_str("# Managed by OS Environment Manager. Changes made here are kept, but the application may add\n");
+    s.push_str(
+        "# Managed by OS Environment Manager. Changes made here are kept, but the application may add\n",
+    );
     s.push_str("# or update lines when you apply system-wide WSL variables.\n");
     s.push_str(BLOCK_BEGIN);
     s.push('\n');
@@ -1256,7 +1345,10 @@ pub fn path_entries(value: &ShellValue) -> Option<Vec<String>> {
             }
             Seg::Var(n) => {
                 let next_is_name_char = match value.segments.get(i + 1) {
-                    Some(Seg::Lit(l)) => l.chars().next().is_some_and(|c| c == '_' || c.is_ascii_alphanumeric()),
+                    Some(Seg::Lit(l)) => l
+                        .chars()
+                        .next()
+                        .is_some_and(|c| c == '_' || c.is_ascii_alphanumeric()),
                     _ => false,
                 };
                 let e = entries.last_mut().unwrap();
@@ -1290,7 +1382,8 @@ pub fn expand_editable(text: &str, lookup: impl Fn(&str) -> Option<String>) -> (
 pub fn startup_files(shell: &str, home: &str) -> Vec<(String, FileSyntax, bool)> {
     let shell_name = shell.rsplit('/').next().unwrap_or(shell);
     let h = |p: &str| format!("{home}/{p}");
-    let mut v: Vec<(String, FileSyntax, bool)> = vec![("/etc/environment".into(), FileSyntax::PamEnvironment, true)];
+    let mut v: Vec<(String, FileSyntax, bool)> =
+        vec![("/etc/environment".into(), FileSyntax::PamEnvironment, true)];
     match shell_name {
         "zsh" => {
             for (p, sys) in [
@@ -1333,7 +1426,11 @@ pub fn startup_files(shell: &str, home: &str) -> Vec<(String, FileSyntax, bool)>
 }
 
 /// The user file that receives new variables for the given login shell, chosen among existing files.
-pub fn managed_target(shell: &str, home: &str, exists: impl Fn(&str) -> bool) -> Option<(String, FileSyntax)> {
+pub fn managed_target(
+    shell: &str,
+    home: &str,
+    exists: impl Fn(&str) -> bool,
+) -> Option<(String, FileSyntax)> {
     let shell_name = shell.rsplit('/').next().unwrap_or(shell);
     match shell_name {
         "zsh" => Some((format!("{home}/.zshenv"), FileSyntax::Shell)),
@@ -1391,21 +1488,41 @@ export SUB="$(date)"
         let names: Vec<&str> = p.defs.iter().map(|d| d.name.as_str()).collect();
         assert_eq!(
             names,
-            vec!["PATH", "JAVA_HOME", "PATH", "MAVEN_HOME", "A", "B", "INSIDE", "CASED", "AFTER_HEREDOC", "SUB"]
+            vec![
+                "PATH",
+                "JAVA_HOME",
+                "PATH",
+                "MAVEN_HOME",
+                "A",
+                "B",
+                "INSIDE",
+                "CASED",
+                "AFTER_HEREDOC",
+                "SUB"
+            ]
         );
         let path_cond = &p.defs[0];
         assert!(path_cond.conditional && !path_cond.editable());
         let java = &p.defs[1];
         assert!(java.editable() && java.whole_line);
-        assert_eq!(java.value.literal().as_deref(), Some("/usr/lib/jvm/java-17-openjdk-amd64"));
+        assert_eq!(
+            java.value.literal().as_deref(),
+            Some("/usr/lib/jvm/java-17-openjdk-amd64")
+        );
         assert_eq!(java.line, 15);
         let path = &p.defs[2];
         assert!(path.editable());
-        assert_eq!(path.value.references(), vec!["JAVA_HOME".to_string(), "PATH".to_string()]);
+        assert_eq!(
+            path.value.references(),
+            vec!["JAVA_HOME".to_string(), "PATH".to_string()]
+        );
         assert!(path.whole_line, "trailing comment allowed");
         assert_eq!(p.defs[3].kind, DefKind::Assign);
         assert!(p.exported_names.contains(&"MAVEN_HOME".to_string()));
-        assert!(!p.defs[4].editable() && !p.defs[5].editable(), "multi-assignment is read-only");
+        assert!(
+            !p.defs[4].editable() && !p.defs[5].editable(),
+            "multi-assignment is read-only"
+        );
         assert!(p.defs[6].conditional, "inside function");
         assert!(p.defs[7].conditional, "inside case");
         assert!(p.defs[8].editable(), "after heredoc");
@@ -1441,15 +1558,36 @@ export SUB="$(date)"
 
     #[test]
     fn rendering_cannot_inject_commands() {
-        for evil in ["$(rm -rf ~)", "`reboot`", "\"; rm -rf ~; \"", "a'b", "${X:-$(id)}", "\\$(id)", "x\ny"] {
+        for evil in [
+            "$(rm -rf ~)",
+            "`reboot`",
+            "\"; rm -rf ~; \"",
+            "a'b",
+            "${X:-$(id)}",
+            "\\$(id)",
+            "x\ny",
+        ] {
             let r = render_value(evil, ValueMode::Expand).unwrap();
             let v = parse_value(&r);
-            assert!(!v.has_complex(), "{evil} -> {r} must not contain active constructs");
+            assert!(
+                !v.has_complex(),
+                "{evil} -> {r} must not contain active constructs"
+            );
             let lit = render_value(evil, ValueMode::Literal).unwrap();
-            assert_eq!(parse_value(&lit).literal().as_deref(), Some(evil), "{evil} literal round trip");
+            assert_eq!(
+                parse_value(&lit).literal().as_deref(),
+                Some(evil),
+                "{evil} literal round trip"
+            );
         }
-        assert_eq!(render_value("$HOME/bin", ValueMode::Expand).unwrap(), "\"$HOME/bin\"");
-        assert_eq!(render_value("cost $5", ValueMode::Expand).unwrap(), "\"cost \\$5\"");
+        assert_eq!(
+            render_value("$HOME/bin", ValueMode::Expand).unwrap(),
+            "\"$HOME/bin\""
+        );
+        assert_eq!(
+            render_value("cost $5", ValueMode::Expand).unwrap(),
+            "\"cost \\$5\""
+        );
     }
 
     #[test]
@@ -1465,16 +1603,27 @@ export SUB="$(date)"
         assert_eq!(out, "# head\r\nexport A=\"new value\" # keep\r\n# tail");
         let out2 = apply_edits(
             &out,
-            &[FileEdit::AppendManaged { name: "C".into(), rendered: "\"3\"".into() }],
+            &[FileEdit::AppendManaged {
+                name: "C".into(),
+                rendered: "\"3\"".into(),
+            }],
         )
         .unwrap();
-        assert!(out2.starts_with("# head\r\nexport A=\"new value\" # keep\r\n# tail\r\n\r\n# >>> OS Environment Manager >>>\r\n"));
+        assert!(out2.starts_with(
+            "# head\r\nexport A=\"new value\" # keep\r\n# tail\r\n\r\n# >>> OS Environment Manager >>>\r\n"
+        ));
         assert!(out2.ends_with("export C=\"3\"\r\n# <<< OS Environment Manager <<<\r\n"));
         let p2 = parse_shell(&out2);
         let c = p2.defs.iter().find(|d| d.name == "C").unwrap();
         assert!(c.in_managed_block);
-        let out3 =
-            apply_edits(&out2, &[FileEdit::AppendManaged { name: "D".into(), rendered: "x".into() }]).unwrap();
+        let out3 = apply_edits(
+            &out2,
+            &[FileEdit::AppendManaged {
+                name: "D".into(),
+                rendered: "x".into(),
+            }],
+        )
+        .unwrap();
         assert!(out3.contains("export C=\"3\"\r\nexport D=x\r\n# <<< OS Environment Manager <<<"));
         assert_eq!(out3.matches(BLOCK_BEGIN).count(), 1);
     }
@@ -1511,7 +1660,10 @@ export SUB="$(date)"
         let src = "PATH=\"/usr/local/sbin:/usr/bin\"\n# c\nLANG=en_US.UTF-8\nexport EDITOR=vim\nBAD=\"x\n";
         let p = parse_pam_environment(src);
         assert_eq!(p.defs.len(), 4);
-        assert_eq!(p.defs[0].value.literal().as_deref(), Some("/usr/local/sbin:/usr/bin"));
+        assert_eq!(
+            p.defs[0].value.literal().as_deref(),
+            Some("/usr/local/sbin:/usr/bin")
+        );
         assert_eq!(p.defs[2].name, "EDITOR");
         assert!(!p.defs[3].editable());
         let e = edit_set(&p.defs[1], render_pam_value("C.UTF-8").unwrap()).unwrap();
@@ -1537,11 +1689,19 @@ export SUB="$(date)"
         let files = startup_files("/bin/bash", "/home/u");
         assert!(files.iter().any(|(p, _, _)| p == "/home/u/.bashrc"));
         assert_eq!(
-            managed_target("/bin/bash", "/home/u", |p| p.ends_with(".bash_profile")).unwrap().0,
+            managed_target("/bin/bash", "/home/u", |p| p.ends_with(".bash_profile"))
+                .unwrap()
+                .0,
             "/home/u/.bash_profile"
         );
-        assert_eq!(managed_target("/bin/bash", "/home/u", |_| false).unwrap().0, "/home/u/.profile");
-        assert_eq!(managed_target("/usr/bin/zsh", "/home/u", |_| true).unwrap().0, "/home/u/.zshenv");
+        assert_eq!(
+            managed_target("/bin/bash", "/home/u", |_| false).unwrap().0,
+            "/home/u/.profile"
+        );
+        assert_eq!(
+            managed_target("/usr/bin/zsh", "/home/u", |_| true).unwrap().0,
+            "/home/u/.zshenv"
+        );
         assert!(managed_target("/usr/bin/fish", "/home/u", |_| true).is_none());
     }
 
@@ -1554,12 +1714,15 @@ export SUB="$(date)"
 
     #[test]
     fn functions_and_subshells() {
-        let p = parse_shell("f() {\n  export IN_F=1\n}\n( export IN_SUB=1 )\nfunction g {\n export IN_G=1\n}\nexport OUT=1\n");
-        let m: std::collections::BTreeMap<&str, bool> = p.defs.iter().map(|d| (d.name.as_str(), d.conditional)).collect();
-        assert_eq!(m["IN_F"], true);
-        assert_eq!(m["IN_SUB"], true);
-        assert_eq!(m["IN_G"], true);
-        assert_eq!(m["OUT"], false);
+        let p = parse_shell(
+            "f() {\n  export IN_F=1\n}\n( export IN_SUB=1 )\nfunction g {\n export IN_G=1\n}\nexport OUT=1\n",
+        );
+        let m: std::collections::BTreeMap<&str, bool> =
+            p.defs.iter().map(|d| (d.name.as_str(), d.conditional)).collect();
+        assert!(m["IN_F"]);
+        assert!(m["IN_SUB"]);
+        assert!(m["IN_G"]);
+        assert!(!m["OUT"]);
         assert!(p.problems.is_empty(), "{:?}", p.problems);
     }
 }

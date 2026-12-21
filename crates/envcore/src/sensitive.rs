@@ -79,21 +79,24 @@ pub fn is_sensitive_name(name: &str) -> bool {
         // "PASS"/"PAT" alone are too generic as whole names (e.g. a variable literally named PAT is still a
         // token in practice, so keep them) — only exclude a few path-like suffixes.
         let last = toks.last().map(String::as_str).unwrap_or("");
-        return !matches!(last, "DIR" | "PATH" | "FILE" | "SOCK" | "URL_PATH" | "HOME" | "ENABLED" | "MODE" | "TYPE");
+        return !matches!(
+            last,
+            "DIR" | "PATH" | "FILE" | "SOCK" | "URL_PATH" | "HOME" | "ENABLED" | "MODE" | "TYPE"
+        );
     }
     // `*_KEY` / `*_KEYS` (API_KEY, ACCESS_KEY, SECRET_ACCESS_KEY, ENCRYPTION_KEY …) unless public or a path.
     if toks.iter().any(|t| t == "KEY" || t == "KEYS") {
         let public = toks.iter().any(|t| t == "PUBLIC" || t == "PUB");
         let last = toks.last().map(String::as_str).unwrap_or("");
-        let pathish = matches!(last, "DIR" | "PATH" | "FILE" | "STORE" | "ID" | "NAME" | "SIZE" | "TYPE");
+        let pathish = matches!(
+            last,
+            "DIR" | "PATH" | "FILE" | "STORE" | "ID" | "NAME" | "SIZE" | "TYPE"
+        );
         // ACCESS_KEY_ID is still masked: it is half of a credential pair.
         let access_key_id = upper.contains("ACCESS_KEY_ID");
         return !public && (!pathish || access_key_id);
     }
-    if upper.contains("CONNECTION_STRING") || upper.contains("CONNECTIONSTRING") {
-        return true;
-    }
-    false
+    upper.contains("CONNECTION_STRING") || upper.contains("CONNECTIONSTRING")
 }
 
 fn has_run(s: &str, start: usize, min: usize, allowed: impl Fn(char) -> bool) -> bool {
@@ -134,7 +137,11 @@ pub fn is_sensitive_value(value: &str) -> bool {
         let mut search_from = 0;
         while let Some(pos) = v[search_from..].find(prefix) {
             let start = search_from + pos;
-            let boundary = start == 0 || !v[..start].chars().last().is_some_and(|c| c.is_ascii_alphanumeric());
+            let boundary = start == 0
+                || !v[..start]
+                    .chars()
+                    .last()
+                    .is_some_and(|c| c.is_ascii_alphanumeric());
             if boundary && has_run(v, start + prefix.len(), *min, token_char) {
                 return true;
             }
@@ -175,7 +182,14 @@ pub fn is_sensitive_value(value: &str) -> bool {
     }
     // Connection strings.
     let lower = v.to_ascii_lowercase();
-    for key in ["password=", "pwd=", "accountkey=", "sharedaccesskey=", "sharedaccesssignature=", "sig="] {
+    for key in [
+        "password=",
+        "pwd=",
+        "accountkey=",
+        "sharedaccesskey=",
+        "sharedaccesssignature=",
+        "sig=",
+    ] {
         if let Some(pos) = lower.find(key) {
             let boundary = pos == 0 || matches!(lower.as_bytes()[pos - 1], b';' | b' ' | b'&' | b'?');
             if boundary && lower[pos + key.len()..].chars().next().is_some_and(|c| c != ';') {
@@ -281,6 +295,9 @@ mod tests {
     fn override_wins() {
         assert_eq!(detect("JAVA_HOME", "x", Some(true)), Some(SensitiveReason::Name));
         assert_eq!(detect("DB_PASSWORD", "x", Some(false)), None);
-        assert_eq!(detect("X", "ghp_0123456789abcdefghijABCDEFGHIJ", None), Some(SensitiveReason::Value));
+        assert_eq!(
+            detect("X", "ghp_0123456789abcdefghijABCDEFGHIJ", None),
+            Some(SensitiveReason::Value)
+        );
     }
 }

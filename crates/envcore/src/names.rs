@@ -30,10 +30,14 @@ pub fn validate_name(flavor: Flavor, name: &str) -> Result<(), ValidationError> 
     match flavor {
         Flavor::Windows => {
             if name.contains('=') {
-                return Err(ValidationError("Windows variable names cannot contain '='.".into()));
+                return Err(ValidationError(
+                    "Windows variable names cannot contain '='.".into(),
+                ));
             }
             if name.contains('\0') {
-                return Err(ValidationError("Variable names cannot contain NUL characters.".into()));
+                return Err(ValidationError(
+                    "Variable names cannot contain NUL characters.".into(),
+                ));
             }
             if name.trim() != name {
                 return Err(ValidationError(
@@ -41,10 +45,14 @@ pub fn validate_name(flavor: Flavor, name: &str) -> Result<(), ValidationError> 
                 ));
             }
             if name.chars().any(|c| c.is_control()) {
-                return Err(ValidationError("Variable names cannot contain control characters.".into()));
+                return Err(ValidationError(
+                    "Variable names cannot contain control characters.".into(),
+                ));
             }
             if name.chars().count() > 255 {
-                return Err(ValidationError("Variable names are limited to 255 characters.".into()));
+                return Err(ValidationError(
+                    "Variable names are limited to 255 characters.".into(),
+                ));
             }
             Ok(())
         }

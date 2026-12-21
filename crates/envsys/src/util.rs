@@ -12,11 +12,19 @@ pub struct SysError {
 
 impl SysError {
     pub fn new(context: impl Into<String>, message: impl Into<String>) -> Self {
-        Self { context: context.into(), code: None, message: message.into() }
+        Self {
+            context: context.into(),
+            code: None,
+            message: message.into(),
+        }
     }
 
     pub fn with_code(context: impl Into<String>, code: u32) -> Self {
-        Self { context: context.into(), code: Some(code), message: describe_os_error(code) }
+        Self {
+            context: context.into(),
+            code: Some(code),
+            message: describe_os_error(code),
+        }
     }
 
     pub fn unsupported(what: &str) -> Self {
@@ -85,7 +93,11 @@ pub fn to_wide(s: impl AsRef<OsStr>) -> Vec<u16> {
     }
     #[cfg(not(windows))]
     {
-        s.as_ref().to_string_lossy().encode_utf16().chain(std::iter::once(0)).collect()
+        s.as_ref()
+            .to_string_lossy()
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect()
     }
 }
 
@@ -97,7 +109,12 @@ pub fn from_wide(w: &[u16]) -> String {
 
 /// Decodes registry string data (little-endian UTF-16 bytes, optional trailing NULs).
 pub fn from_reg_bytes(bytes: &[u8]) -> String {
-    let mut units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let mut units: Vec<u16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
     while units.last() == Some(&0) {
         units.pop();
     }
@@ -107,11 +124,23 @@ pub fn from_reg_bytes(bytes: &[u8]) -> String {
 /// Decodes process output that may be UTF-16LE (wsl.exe) or UTF-8.
 pub fn decode_console_output(bytes: &[u8]) -> String {
     let looks_utf16 = bytes.len() >= 2
-        && (bytes.starts_with(&[0xFF, 0xFE]) || bytes.iter().skip(1).step_by(2).take(64).filter(|&&b| b == 0).count() > 8);
+        && (bytes.starts_with(&[0xFF, 0xFE])
+            || bytes
+                .iter()
+                .skip(1)
+                .step_by(2)
+                .take(64)
+                .filter(|&&b| b == 0)
+                .count()
+                > 8);
     if looks_utf16 {
         let start = if bytes.starts_with(&[0xFF, 0xFE]) { 2 } else { 0 };
-        let units: Vec<u16> =
-            bytes[start..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let units: Vec<u16> = bytes[start..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
         String::from_utf16_lossy(&units)
     } else {
         String::from_utf8_lossy(bytes).into_owned()
@@ -158,7 +187,10 @@ mod tests {
 
     #[test]
     fn console_decoding() {
-        let utf16: Vec<u8> = "Ubuntu\r\nDebian\r\n".encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+        let utf16: Vec<u8> = "Ubuntu\r\nDebian\r\n"
+            .encode_utf16()
+            .flat_map(|u| u.to_le_bytes())
+            .collect();
         assert_eq!(decode_console_output(&utf16), "Ubuntu\r\nDebian\r\n");
         assert_eq!(decode_console_output("plain\n".as_bytes()), "plain\n");
     }
@@ -166,9 +198,15 @@ mod tests {
     #[test]
     fn windows_quoting() {
         assert_eq!(quote_windows_arg("simple"), "simple");
-        assert_eq!(quote_windows_arg("C:\\Program Files\\x"), "\"C:\\Program Files\\x\"");
+        assert_eq!(
+            quote_windows_arg("C:\\Program Files\\x"),
+            "\"C:\\Program Files\\x\""
+        );
         assert_eq!(quote_windows_arg("a\"b"), "\"a\\\"b\"");
-        assert_eq!(quote_windows_arg("C:\\dir with space\\"), "\"C:\\dir with space\\\\\"");
+        assert_eq!(
+            quote_windows_arg("C:\\dir with space\\"),
+            "\"C:\\dir with space\\\\\""
+        );
         assert_eq!(quote_windows_arg(""), "\"\"");
     }
 }

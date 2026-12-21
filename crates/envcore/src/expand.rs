@@ -18,7 +18,9 @@ pub struct Expansion {
 pub fn is_plausible_windows_ref(candidate: &str) -> bool {
     !candidate.is_empty()
         && candidate.len() <= 255
-        && candidate.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '(' | ')' | '-' | '.' | '{' | '}' | '$' | '#'))
+        && candidate
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '(' | ')' | '-' | '.' | '{' | '}' | '$' | '#'))
 }
 
 /// Expands `%NAME%` references exactly like `ExpandEnvironmentStringsW`:
@@ -56,7 +58,11 @@ pub fn expand_windows(input: &str, lookup: impl Fn(&str) -> Option<String>) -> E
         out.push('%');
         i += 1;
     }
-    Expansion { text: out, unresolved, resolved }
+    Expansion {
+        text: out,
+        unresolved,
+        resolved,
+    }
 }
 
 /// Lists the plausible `%NAME%` references in a value (syntactic; independent of what is defined).
@@ -159,7 +165,11 @@ pub fn expand_posix(input: &str, lookup: impl Fn(&str) -> Option<String>) -> Exp
         out.push(c);
         i += 1;
     }
-    Expansion { text: out, unresolved, resolved }
+    Expansion {
+        text: out,
+        unresolved,
+        resolved,
+    }
 }
 
 /// Lists `$NAME` / `${NAME}` references in double-quote-context text.
@@ -199,7 +209,9 @@ pub fn find_cycles(refs: &BTreeMap<String, Vec<String>>) -> Vec<Vec<String>> {
         s.on_stack.insert(v);
         if let Some(targets) = s.refs.get(v) {
             for w in targets {
-                let Some((w_key, _)) = s.refs.get_key_value(w.as_str()) else { continue };
+                let Some((w_key, _)) = s.refs.get_key_value(w.as_str()) else {
+                    continue;
+                };
                 let w: &'a str = w_key.as_str();
                 if !s.index.contains_key(w) {
                     strong(s, w);
@@ -288,12 +300,18 @@ mod tests {
         assert_eq!(expand_windows("a%EMPTY%b", win_env).text, "ab");
         let e = expand_windows("100% and 50%", win_env);
         assert_eq!(e.text, "100% and 50%");
-        assert!(e.unresolved.is_empty(), "text with spaces is not a plausible reference");
+        assert!(
+            e.unresolved.is_empty(),
+            "text with spaces is not a plausible reference"
+        );
     }
 
     #[test]
     fn windows_reference_listing() {
-        assert_eq!(windows_references(r"%A%\%b%;%A%;50% off"), vec!["A".to_string(), "b".to_string()]);
+        assert_eq!(
+            windows_references(r"%A%\%b%;%A%;50% off"),
+            vec!["A".to_string(), "b".to_string()]
+        );
     }
 
     #[test]
@@ -303,13 +321,19 @@ mod tests {
             "PATH" => Some("/usr/bin".to_string()),
             _ => None,
         };
-        assert_eq!(expand_posix("$HOME/bin:${PATH}", env).text, "/home/u/bin:/usr/bin");
+        assert_eq!(
+            expand_posix("$HOME/bin:${PATH}", env).text,
+            "/home/u/bin:/usr/bin"
+        );
         assert_eq!(expand_posix(r"\$HOME", env).text, "$HOME");
         let e = expand_posix("$NOPE/x", env);
         assert_eq!(e.text, "/x");
         assert_eq!(e.unresolved, vec!["NOPE".to_string()]);
         assert_eq!(expand_posix("${X:-d} $1 $(id)", env).text, "${X:-d} $1 $(id)");
-        assert_eq!(posix_references("$A ${B} $A"), vec!["A".to_string(), "B".to_string()]);
+        assert_eq!(
+            posix_references("$A ${B} $A"),
+            vec!["A".to_string(), "B".to_string()]
+        );
     }
 
     #[test]
@@ -320,6 +344,9 @@ mod tests {
         refs.insert("C".to_string(), vec!["C".to_string()]);
         refs.insert("D".to_string(), vec!["A".to_string(), "MISSING".to_string()]);
         let cycles = find_cycles(&refs);
-        assert_eq!(cycles, vec![vec!["A".to_string(), "B".to_string()], vec!["C".to_string()]]);
+        assert_eq!(
+            cycles,
+            vec![vec!["A".to_string(), "B".to_string()], vec!["C".to_string()]]
+        );
     }
 }

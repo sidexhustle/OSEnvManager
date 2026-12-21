@@ -74,7 +74,10 @@ impl Scope {
     }
 
     pub fn is_persistent(self) -> bool {
-        matches!(self, Scope::WinUser | Scope::WinSystem | Scope::WslUser | Scope::WslSystem)
+        matches!(
+            self,
+            Scope::WinUser | Scope::WinSystem | Scope::WslUser | Scope::WslSystem
+        )
     }
 
     pub fn is_user(self) -> bool {
@@ -117,11 +120,15 @@ impl WindowsState {
     }
 
     pub fn user_value(&self, name: &str) -> Option<&RegValue> {
-        self.user.iter().find(|v| Flavor::Windows.names_equal(&v.name, name))
+        self.user
+            .iter()
+            .find(|v| Flavor::Windows.names_equal(&v.name, name))
     }
 
     pub fn system_value(&self, name: &str) -> Option<&RegValue> {
-        self.system.iter().find(|v| Flavor::Windows.names_equal(&v.name, name))
+        self.system
+            .iter()
+            .find(|v| Flavor::Windows.names_equal(&v.name, name))
     }
 }
 
@@ -142,7 +149,9 @@ pub struct WslFile {
 impl WslFile {
     pub fn display_path(&self, home: &str) -> String {
         match self.path.strip_prefix(home) {
-            Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => format!("~{rest}"),
+            Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => {
+                format!("~{rest}")
+            }
             _ => self.path.clone(),
         }
     }
@@ -177,7 +186,9 @@ impl WslState {
 
     pub fn display_path(&self, path: &str) -> String {
         match path.strip_prefix(&self.home) {
-            Some(rest) if !self.home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => format!("~{rest}"),
+            Some(rest) if !self.home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => {
+                format!("~{rest}")
+            }
             _ => path.to_string(),
         }
     }

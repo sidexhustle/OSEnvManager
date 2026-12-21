@@ -10,7 +10,9 @@ use windows_sys::Win32::Storage::FileSystem::{
     GetFileVersionInfoW, INVALID_FILE_ATTRIBUTES, VS_FIXEDFILEINFO, VerQueryValueW, WIN32_FIND_DATAW,
 };
 use windows_sys::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
-use windows_sys::Win32::UI::Shell::{SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW, ShellExecuteW};
+use windows_sys::Win32::UI::Shell::{
+    SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW, ShellExecuteW,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 
 fn last_error() -> u32 {
@@ -22,14 +24,30 @@ const DPAPI_ENTROPY: &[u8] = b"OSEnvManager.v1";
 
 /// Encrypts data for the current Windows user (DPAPI).
 pub fn dpapi_protect(data: &[u8]) -> SysResult<Vec<u8>> {
-    let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
-    let entropy = CRYPT_INTEGER_BLOB { cbData: DPAPI_ENTROPY.len() as u32, pbData: DPAPI_ENTROPY.as_ptr() as *mut u8 };
-    let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: data.len() as u32,
+        pbData: data.as_ptr() as *mut u8,
+    };
+    let entropy = CRYPT_INTEGER_BLOB {
+        cbData: DPAPI_ENTROPY.len() as u32,
+        pbData: DPAPI_ENTROPY.as_ptr() as *mut u8,
+    };
+    let mut out = CRYPT_INTEGER_BLOB {
+        cbData: 0,
+        pbData: std::ptr::null_mut(),
+    };
     let desc = to_wide("OS Environment Manager");
     // SAFETY: input blobs point to live buffers; output is freed with LocalFree.
     unsafe {
-        if CryptProtectData(&input, desc.as_ptr(), &entropy, std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out)
-            == 0
+        if CryptProtectData(
+            &input,
+            desc.as_ptr(),
+            &entropy,
+            std::ptr::null(),
+            std::ptr::null(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out,
+        ) == 0
         {
             return Err(SysError::with_code("Encrypting data", last_error()));
         }
@@ -41,9 +59,18 @@ pub fn dpapi_protect(data: &[u8]) -> SysResult<Vec<u8>> {
 
 /// Decrypts DPAPI data produced by [`dpapi_protect`] for the same user.
 pub fn dpapi_unprotect(data: &[u8]) -> SysResult<Vec<u8>> {
-    let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
-    let entropy = CRYPT_INTEGER_BLOB { cbData: DPAPI_ENTROPY.len() as u32, pbData: DPAPI_ENTROPY.as_ptr() as *mut u8 };
-    let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: data.len() as u32,
+        pbData: data.as_ptr() as *mut u8,
+    };
+    let entropy = CRYPT_INTEGER_BLOB {
+        cbData: DPAPI_ENTROPY.len() as u32,
+        pbData: DPAPI_ENTROPY.as_ptr() as *mut u8,
+    };
+    let mut out = CRYPT_INTEGER_BLOB {
+        cbData: 0,
+        pbData: std::ptr::null_mut(),
+    };
     // SAFETY: as above.
     unsafe {
         if CryptUnprotectData(
@@ -72,7 +99,12 @@ pub fn dpapi_unprotect(data: &[u8]) -> SysResult<Vec<u8>> {
 pub fn run_elevated_and_wait(exe: &str, args: &[String], owner: Option<isize>) -> SysResult<u32> {
     let verb = to_wide("runas");
     let file = to_wide(exe);
-    let params = to_wide(args.iter().map(|a| quote_windows_arg(a)).collect::<Vec<_>>().join(" "));
+    let params = to_wide(
+        args.iter()
+            .map(|a| quote_windows_arg(a))
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
     // SAFETY: zero-initialising a plain C struct.
     let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
     info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
@@ -88,7 +120,10 @@ pub fn run_elevated_and_wait(exe: &str, args: &[String], owner: Option<isize>) -
             return Err(SysError::with_code("Starting the elevated helper", last_error()));
         }
         if info.hProcess.is_null() {
-            return Err(SysError::new("Starting the elevated helper", "No process was started."));
+            return Err(SysError::new(
+                "Starting the elevated helper",
+                "No process was started.",
+            ));
         }
         WaitForSingleObject(info.hProcess, INFINITE);
         let mut code = 0u32;
@@ -179,10 +214,20 @@ pub fn shell_open(path: &str) -> SysResult<()> {
     let file = to_wide(path);
     // SAFETY: valid NUL-terminated strings.
     let rc = unsafe {
-        ShellExecuteW(std::ptr::null_mut(), op.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL)
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            op.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
     };
     if rc as isize <= 32 {
-        return Err(SysError::new("Opening in File Explorer", format!("Windows could not open the location (code {}).", rc as isize)));
+        return Err(SysError::new(
+            "Opening in File Explorer",
+            format!("Windows could not open the location (code {}).", rc as isize),
+        ));
     }
     Ok(())
 }
@@ -203,8 +248,10 @@ pub fn reveal_in_explorer(path: &str) -> SysResult<()> {
 /// Copies text to the clipboard. When `private` is set, the text is excluded from Windows clipboard history
 /// and cloud clipboard sync (used for sensitive values).
 pub fn clipboard_set_text(text: &str, private: bool) -> SysResult<()> {
-    use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData};
     use windows_sys::Win32::Foundation::GlobalFree;
+    use windows_sys::Win32::System::DataExchange::{
+        CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+    };
     use windows_sys::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
     const CF_UNICODETEXT: u32 = 13;
 
@@ -240,16 +287,27 @@ pub fn clipboard_set_text(text: &str, private: bool) -> SysResult<()> {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     if !opened {
-        return Err(SysError::new("Copying to the clipboard", "The clipboard is in use by another application."));
+        return Err(SysError::new(
+            "Copying to the clipboard",
+            "The clipboard is in use by another application.",
+        ));
     }
-    let wide: Vec<u8> = text.encode_utf16().chain(std::iter::once(0)).flat_map(|u| u.to_le_bytes()).collect();
+    let wide: Vec<u8> = text
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .flat_map(|u| u.to_le_bytes())
+        .collect();
     // SAFETY: clipboard is open; formats registered with NUL-terminated names.
     let ok = unsafe {
         EmptyClipboard();
         let mut ok = put(CF_UNICODETEXT, &wide);
         if private && ok {
             let zero = 0u32.to_le_bytes();
-            for name in ["ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"] {
+            for name in [
+                "ExcludeClipboardContentFromMonitorProcessing",
+                "CanIncludeInClipboardHistory",
+                "CanUploadToCloudClipboard",
+            ] {
                 let w = to_wide(name);
                 let fmt = RegisterClipboardFormatW(w.as_ptr());
                 if fmt != 0 {
@@ -260,24 +318,43 @@ pub fn clipboard_set_text(text: &str, private: bool) -> SysResult<()> {
         CloseClipboard();
         ok
     };
-    if ok { Ok(()) } else { Err(SysError::new("Copying to the clipboard", "Windows rejected the clipboard data.")) }
+    if ok {
+        Ok(())
+    } else {
+        Err(SysError::new(
+            "Copying to the clipboard",
+            "Windows rejected the clipboard data.",
+        ))
+    }
 }
 
 /// Reads a DWORD under HKCU (used for theme settings).
 fn hkcu_dword(path: &str, name: &str) -> Option<u32> {
-    super::registry::RegKey::open(super::registry::Hive::CurrentUser, path, false).ok().flatten()?.get_dword(name).ok().flatten()
+    super::registry::RegKey::open(super::registry::Hive::CurrentUser, path, false)
+        .ok()
+        .flatten()?
+        .get_dword(name)
+        .ok()
+        .flatten()
 }
 
 /// True when Windows apps should use the dark theme.
 pub fn system_prefers_dark() -> bool {
-    hkcu_dword(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme") == Some(0)
+    hkcu_dword(
+        r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        "AppsUseLightTheme",
+    ) == Some(0)
 }
 
 /// The Windows accent colour as (r, g, b).
 pub fn accent_color() -> Option<(u8, u8, u8)> {
     // AccentColor is stored as 0xAABBGGRR.
     let v = hkcu_dword(r"Software\Microsoft\Windows\DWM", "AccentColor")?;
-    Some(((v & 0xFF) as u8, ((v >> 8) & 0xFF) as u8, ((v >> 16) & 0xFF) as u8))
+    Some((
+        (v & 0xFF) as u8,
+        ((v >> 8) & 0xFF) as u8,
+        ((v >> 16) & 0xFF) as u8,
+    ))
 }
 
 /// Switches the native title bar between dark and light.

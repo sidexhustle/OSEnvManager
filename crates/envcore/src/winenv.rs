@@ -47,7 +47,11 @@ impl RegKind {
 
     /// The type Windows' own editor would pick for a new value: expandable when it contains `%`.
     pub fn default_for(value: &str) -> Self {
-        if value.contains('%') { RegKind::ExpandSz } else { RegKind::Sz }
+        if value.contains('%') {
+            RegKind::ExpandSz
+        } else {
+            RegKind::Sz
+        }
     }
 }
 
@@ -61,13 +65,19 @@ pub struct RegValue {
 
 impl RegValue {
     pub fn new(name: impl Into<String>, value: impl Into<String>, kind: RegKind) -> Self {
-        Self { name: name.into(), value: value.into(), kind }
+        Self {
+            name: name.into(),
+            value: value.into(),
+            kind,
+        }
     }
 }
 
 /// Variables whose user value is appended to the system value instead of replacing it.
 pub fn is_concatenated(name: &str) -> bool {
-    ["PATH", "LIBPATH", "OS2LIBPATH"].iter().any(|n| n.eq_ignore_ascii_case(name))
+    ["PATH", "LIBPATH", "OS2LIBPATH"]
+        .iter()
+        .any(|n| n.eq_ignore_ascii_case(name))
 }
 
 fn apply_scope(env: &mut EnvMap, values: &[RegValue], concatenate: bool) {
@@ -135,7 +145,12 @@ const LATE_BASE: &[&str] = &[
 /// (HKLM) → late base values → volatile (HKCU\Volatile Environment) → user (HKCU\Environment). Within a scope
 /// `REG_SZ` values are set before `REG_EXPAND_SZ` values; empty values are skipped; the user `Path` is appended
 /// to the system `Path` without trailing separators.
-pub fn simulate_fresh_env(base: &BaseEnv, system: &[RegValue], volatile: &[RegValue], user: &[RegValue]) -> EnvMap {
+pub fn simulate_fresh_env(
+    base: &BaseEnv,
+    system: &[RegValue],
+    volatile: &[RegValue],
+    user: &[RegValue],
+) -> EnvMap {
     let mut env = base.early.clone();
     apply_scope(&mut env, system, false);
     for (n, v) in base.late.iter() {
@@ -155,7 +170,11 @@ pub fn derive_base(fresh: &EnvMap, system: &[RegValue], volatile: &[RegValue], u
     let mut early = EnvMap::new(Flavor::Windows);
     let mut late = EnvMap::new(Flavor::Windows);
     let defined = |name: &str| {
-        system.iter().chain(volatile.iter()).chain(user.iter()).any(|v| v.name.to_uppercase() == name.to_uppercase())
+        system
+            .iter()
+            .chain(volatile.iter())
+            .chain(user.iter())
+            .any(|v| v.name.to_uppercase() == name.to_uppercase())
     };
     // Evidence: a reference to base variable X inside a system REG_EXPAND_SZ value that Windows left literal
     // means X is late; expanded means early.
@@ -164,7 +183,9 @@ pub fn derive_base(fresh: &EnvMap, system: &[RegValue], volatile: &[RegValue], u
         if user.iter().any(|u| u.name.eq_ignore_ascii_case(&v.name)) && !is_concatenated(&v.name) {
             continue;
         }
-        let Some(actual) = fresh.get(&v.name) else { continue };
+        let Some(actual) = fresh.get(&v.name) else {
+            continue;
+        };
         for r in crate::expand::windows_references(&v.value) {
             if defined(&r) || !fresh.contains(&r) {
                 continue;
@@ -178,7 +199,10 @@ pub fn derive_base(fresh: &EnvMap, system: &[RegValue], volatile: &[RegValue], u
             continue;
         }
         let upper = name.to_uppercase();
-        let is_late = evidence.get(&upper).copied().unwrap_or_else(|| LATE_BASE.contains(&upper.as_str()));
+        let is_late = evidence
+            .get(&upper)
+            .copied()
+            .unwrap_or_else(|| LATE_BASE.contains(&upper.as_str()));
         if is_late {
             late.set(name, value);
         } else {
@@ -223,7 +247,11 @@ mod tests {
 
     #[test]
     fn user_path_is_appended_and_expanded() {
-        let system = vec![RegValue::new("Path", r"%SystemRoot%\system32;%SystemRoot%", RegKind::ExpandSz)];
+        let system = vec![RegValue::new(
+            "Path",
+            r"%SystemRoot%\system32;%SystemRoot%",
+            RegKind::ExpandSz,
+        )];
         let user = vec![
             RegValue::new("Path", r"%JAVA_HOME%\bin;%USERPROFILE%\bin", RegKind::ExpandSz),
             RegValue::new("JAVA_HOME", r"C:\jdk17", RegKind::Sz),
@@ -246,7 +274,11 @@ mod tests {
     #[test]
     fn user_value_overrides_system_and_volatile_is_visible_to_user_values() {
         let system = vec![RegValue::new("TEMP", r"C:\WINDOWS\TEMP", RegKind::Sz)];
-        let volatile = vec![RegValue::new("LOCALAPPDATA", r"C:\Users\me\AppData\Local", RegKind::Sz)];
+        let volatile = vec![RegValue::new(
+            "LOCALAPPDATA",
+            r"C:\Users\me\AppData\Local",
+            RegKind::Sz,
+        )];
         let user = vec![RegValue::new("TEMP", r"%LOCALAPPDATA%\Temp", RegKind::ExpandSz)];
         let env = simulate_fresh_env(&base(), &system, &volatile, &user);
         assert_eq!(env.get("TEMP"), Some(r"C:\Users\me\AppData\Local\Temp"));
@@ -255,7 +287,11 @@ mod tests {
     #[test]
     fn late_base_values_stay_literal_in_system_scope_and_trailing_separators_are_dropped() {
         let system = vec![
-            RegValue::new("PSModulePath", r"%ProgramFiles%\M;%SystemRoot%\M", RegKind::ExpandSz),
+            RegValue::new(
+                "PSModulePath",
+                r"%ProgramFiles%\M;%SystemRoot%\M",
+                RegKind::ExpandSz,
+            ),
             RegValue::new("Path", r"C:\sys", RegKind::Sz),
         ];
         let user = vec![
@@ -303,7 +339,11 @@ mod tests {
     fn derive_base_and_mismatch_detection() {
         let fresh = EnvMap::from_pairs(
             Flavor::Windows,
-            [("SystemRoot", r"C:\WINDOWS"), ("JAVA_HOME", r"C:\jdk"), ("Path", r"C:\WINDOWS")],
+            [
+                ("SystemRoot", r"C:\WINDOWS"),
+                ("JAVA_HOME", r"C:\jdk"),
+                ("Path", r"C:\WINDOWS"),
+            ],
         );
         let system = vec![RegValue::new("Path", "%SystemRoot%", RegKind::ExpandSz)];
         let user = vec![RegValue::new("JAVA_HOME", r"C:\jdk", RegKind::Sz)];
